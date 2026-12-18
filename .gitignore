@@ -10,3 +10,6 @@ logs/*.jsonl
 .pytest_cache/
 data/manuals/
 data/quarantine/
+data/users.json
+data/tls/
+data/auth_state.json

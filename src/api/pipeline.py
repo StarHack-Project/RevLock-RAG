@@ -40,7 +40,7 @@ def audit(record):
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
 
 
-def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False, translate=None):
+def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False, translate=None, user=None):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question."""
     t0 = time.perf_counter()
     search_q = translate(query) if translate else query
@@ -64,6 +64,6 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t} for d, r, p, t in cites],
            "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
-    audit({"event": "ask", "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
+    audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
            **{k: v for k, v in out.items() if k != "answer"}})
     return out
