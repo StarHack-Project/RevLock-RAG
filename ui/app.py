@@ -86,6 +86,7 @@ def ask_screen():
         if res["loto_required"]:
             st.info("LOTO onaylandı.")
         st.markdown(res["answer"])
+        st.caption("Bu cevap kılavuz tablosundan aynen alındı, yapay zekâ yorumu yok." if res.get("answer_mode") == "table_row" else "Bu cevabı yerel yapay zekâ yazdı: altındaki kılavuz alıntısıyla karşılaştır.")
         show_citations(res)
     st.caption("🔌 Ağ izole: " + ("evet" if res["network_isolated"] else "HAYIR — internet erişimi var"))
 

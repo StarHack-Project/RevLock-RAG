@@ -4,6 +4,7 @@ Everything before the LLM is deterministic code, so the LLM cannot talk its way 
 """
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -34,6 +35,40 @@ def network_isolated():
     return _net[1]
 
 
+FA_ASKED = re.compile(r"\b[AF]\d{5}\b", re.I)
+FA_ROW = re.compile(r"[AF]\d{5}\s{2,}\S")  # a table row: the code, then at least two spaces, then the cause column
+
+
+def table_rows(query, hits):
+    """For alarm/fault codes in the question: the manual's own table row, verbatim. None unless EVERY asked code has a row."""
+    codes = list(dict.fromkeys(m.upper() for m in FA_ASKED.findall(query)))
+    rows = []
+    for code in codes:
+        for c in (c for c in hits if c["source_type"] == "manual"):
+            lines = c["text"].split("\n")
+            i = next((i for i, l in enumerate(lines) if re.match(code + r"\s{2,}\S", l)), None)
+            if i is None:
+                continue
+            j = i + 1
+            while j < len(lines) and not FA_ROW.match(lines[j]):
+                j += 1
+            rows.append((code, c["page"], lines[i:j], j == len(lines)))
+            break
+        else:
+            return None
+    return rows or None
+
+
+def format_rows(rows):
+    out = []
+    for code, page, lines, at_end in rows:
+        body = "\n".join([re.sub(r"\s{2,}", "  |  ", lines[0].strip())] + [l.strip() for l in lines[1:]])
+        out.append(f"**{code}**: kılavuz tablosundaki satır (s.{page}, İngilizce, aynen)\n\n```\n{body}\n```")
+        if at_end:
+            out.append("⚠️ Satır sayfanın sonunda bitiyor, devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
+    return "\n\n".join(out)
+
+
 def audit(record):
     AUDIT.parent.mkdir(parents=True, exist_ok=True)
     with AUDIT.open("a", encoding="utf-8") as f:
@@ -49,13 +84,18 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
     hits, top, kind = retriever.search(search_q, kept)
     ab, why = abstain(query, hits, top, MIN_SCORE[kind])
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
-    answer = None
+    answer, mode = None, None
     if ab:
         behavior, answer = "abstain", REFUSAL
     elif gate["required"] and not loto_confirmed:
         behavior = "loto_gate"
     else:
-        behavior, answer = "answer", llm(query, hits)
+        rows = table_rows(query, hits)
+        if rows:  # no LLM: nothing to paraphrase wrongly (the model once turned "increase the ramp-down time" into "increase the DC-link voltage")
+            behavior, answer, mode = "answer", format_rows(rows), "table_row"
+            hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in {r[1] for r in rows}]
+        else:
+            behavior, answer, mode = "answer", llm(query, hits), "llm"
         if REFUSAL in answer:  # second line of defence: the model says the evidence does not cover the question (also when it appends the sentence to an answer: a half-answer is not an answer)
             ab, why, behavior, answer = True, "llm_refused", "abstain", REFUSAL
     cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"], c["source_type"]) for c in hits}, key=lambda x: (x[3] != "manual", x[2]))
@@ -63,7 +103,7 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
     for c in hits:
         excerpt.setdefault((c["doc_id"], c["revision"], c["page"], c["source_type"]), c["text"][:600])
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
-           "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
+           "answer_mode": mode, "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}

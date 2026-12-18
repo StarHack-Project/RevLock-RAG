@@ -74,3 +74,32 @@ def test_answer_with_refusal_appended_is_abstain(monkeypatch, tmp_path):
 def test_citations_carry_the_sources_own_text(monkeypatch, tmp_path):
     out, _ = run("F01018 nedir?", monkeypatch, tmp_path)
     assert all(c["excerpt"] and c["excerpt"] in next(x["text"] for x in CHUNKS if x["page"] == c["page"]) for c in out["citations"])
+
+
+def table_chunk(text, page=11):
+    return {**ch(text, page), "error_codes": ["F30002"]}
+
+
+TABLE = ("Number             Cause                                                   Remedy\n"
+         "F30001             Overcurrent                                             Check the following:\n"
+         "●     Motor data\n"
+         "F30002             DC-link voltage overvoltage                             Increase the ramp-down time (p1121).\n"
+         "F30003             Undervoltage                                            Check the line supply")
+
+
+def test_fault_code_is_answered_from_the_table_row_without_the_llm(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    calls = []
+    out = pipeline.run("F30002 ne demek?", "EQ1", retrieval.Retriever([table_chunk(TABLE)]), lambda q, h: calls.append(1) or "x")
+    assert not calls and out["answer_mode"] == "table_row" and "Increase the ramp-down time (p1121)." in out["answer"]
+    assert "F30001" not in out["answer"] and "F30003" not in out["answer"] and [c["page"] for c in out["citations"]] == [11]
+
+
+def test_two_codes_need_both_rows_otherwise_the_llm_decides(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    both = pipeline.run("F30001 ve F30002", "EQ1", retrieval.Retriever([table_chunk(TABLE)]), lambda q, h: "x")
+    assert both["answer_mode"] == "table_row" and "Overcurrent" in both["answer"] and "ramp-down" in both["answer"]
+    # F30002 is the last row of the chunk: its remedy may continue on the next page
+    assert "devamı sonraki sayfada" not in both["answer"]
+    last = pipeline.run("F30003 nedir", "EQ1", retrieval.Retriever([table_chunk(TABLE)]), lambda q, h: "x")
+    assert "devamı sonraki sayfada" in last["answer"]
