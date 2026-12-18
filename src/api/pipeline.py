@@ -34,6 +34,12 @@ def network_isolated():
     return _net[1]
 
 
+def audit(record):
+    AUDIT.parent.mkdir(parents=True, exist_ok=True)
+    with AUDIT.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
+
+
 def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False, translate=None):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question."""
     t0 = time.perf_counter()
@@ -52,15 +58,12 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
         behavior, answer = "answer", llm(query, hits)
         if answer.startswith(REFUSAL):  # second line of defence: the model itself says the evidence does not cover the question
             ab, why, behavior = True, "llm_refused", "abstain"
-    cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"]) for c in hits}, key=lambda x: x[2])
+    cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"], c["source_type"]) for c in hits}, key=lambda x: (x[3] != "manual", x[2]))
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
-           "citations": [{"doc_id": d, "revision": r, "page": p} for d, r, p in cites],
+           "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t} for d, r, p, t in cites],
            "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
-    AUDIT.parent.mkdir(parents=True, exist_ok=True)
-    with AUDIT.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), "query": query, "equipment_id": equipment_id,
-                            "loto_confirmed": loto_confirmed, **{k: v for k, v in out.items() if k != "answer"}},
-                           ensure_ascii=False) + "\n")
+    audit({"event": "ask", "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
+           **{k: v for k, v in out.items() if k != "answer"}})
     return out

@@ -9,3 +9,4 @@ logs/*.jsonl
 *.bin
 .pytest_cache/
 data/manuals/
+data/quarantine/

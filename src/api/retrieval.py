@@ -28,6 +28,13 @@ class Retriever:
         self.bm25 = BM25Okapi([tok(c["text"].lower()) for c in chunks])
         self.vecs = None if vecs is None else vecs / np.linalg.norm(vecs, axis=1, keepdims=True)
 
+    def with_notes(self, note_chunks):
+        """New Retriever over manual chunks + approved field notes. Note vectors are embedded locally."""
+        if not note_chunks:
+            return self
+        vecs = None if self.vecs is None else np.vstack([self.vecs, np.array([self.embed_fn(c["text"]) for c in note_chunks], dtype="float32")])
+        return Retriever(self.chunks + note_chunks, vecs, self.embed_fn)
+
     def search(self, query, allowed, k=3):
         """Return (hits, top_score, kind). kind is "cosine" with vectors, else "bm25"; "none" if nothing is allowed."""
         idx = [self.pos[id(c)] for c in allowed]

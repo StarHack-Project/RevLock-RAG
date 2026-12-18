@@ -8,7 +8,7 @@ LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
 
 SYSTEM = ("Sen bir endüstriyel bakım asistanısın. SADECE verilen KANIT parçalarından cevap ver. "
-          "Her cümlenin sonuna kaynağı [s.SAYFA] biçiminde yaz. Kanıtta olmayan hiçbir değeri, kodu veya adımı uydurma. "
+          "Her cümlenin sonuna kaynağı [s.SAYFA] biçiminde yaz; saha notlarını [not:NOT_ID] biçiminde yaz. Saha notu kılavuz değildir, kılavuzla çelişirse kılavuz geçerlidir. Kanıtta olmayan hiçbir değeri, kodu veya adımı uydurma. "
           "Cevap kanıtta yoksa tam olarak şunu yaz: Kanıt yetersiz — Mühendise Devret")
 
 
@@ -19,7 +19,8 @@ def embed(text):
 
 
 def llm(query, hits):
-    evidence = "\n\n".join(f"[s.{c['page']}] {c['text']}" for c in hits)
+    tag = lambda c: f"[s.{c['page']}]" if c["source_type"] == "manual" else f"[not:{c['doc_id']}]"
+    evidence = "\n\n".join(f"{tag(c)} {c['text']}" for c in hits)
     r = requests.post(f"{URL}/api/chat", timeout=300, json={
         "model": LLM_MODEL, "stream": False, "options": {"temperature": 0},
         "messages": [{"role": "system", "content": SYSTEM},
