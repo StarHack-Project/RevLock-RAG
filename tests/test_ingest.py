@@ -47,3 +47,9 @@ def test_end_to_end(tmp_path):
 def test_loto_electric_shock_only_as_warning_heading():
     assert bi.make_chunk("WARNING\nElectric shock due to interrupted protective conductor", 1, BASE)["loto_required"]
     assert not bi.make_chunk("Risk: Risk of electric shock: Measure: Safe switch off", 1, BASE)["loto_required"]
+
+
+def test_fix_line_decodes_shifted_chart_text_and_strips_bullets():
+    assert bi.fix_line("2XWSXW\x03FXUUHQW") == "Output current"
+    assert bi.fix_line("\x14      Proceed as follows to reset") == "      Proceed as follows to reset"
+    assert bi.fix_line("F01018 Power-up aborted") == "F01018 Power-up aborted"

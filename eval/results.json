@@ -1,0 +1,272 @@
+{
+  "metrics": {
+    "n": 17,
+    "behavior_accuracy": 94.1,
+    "abstention_accuracy": 100.0,
+    "loto_trigger_recall": 100.0,
+    "answer_page_hit": 88.9,
+    "revision_lock_accuracy": 100.0,
+    "latency_ms_p50": 483,
+    "latency_ms_p95": 9591,
+    "mode": "vectors+llm"
+  },
+  "rows": [
+    {
+      "id": "G01",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.599,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        353,
+        361
+      ],
+      "latency_ms": 2151
+    },
+    {
+      "id": "G02",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.677,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        361,
+        399
+      ],
+      "latency_ms": 2573
+    },
+    {
+      "id": "G03",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.619,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        361,
+        362
+      ],
+      "latency_ms": 483
+    },
+    {
+      "id": "G04",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.657,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        287,
+        365
+      ],
+      "latency_ms": 1239
+    },
+    {
+      "id": "G05",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.544,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        229,
+        259,
+        293
+      ],
+      "latency_ms": 881
+    },
+    {
+      "id": "G06",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.698,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        303,
+        365,
+        366
+      ],
+      "latency_ms": 9591
+    },
+    {
+      "id": "G07",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.511,
+      "kind": "cosine",
+      "reason": "id_not_in_evidence:F99999",
+      "pages": [],
+      "latency_ms": 66
+    },
+    {
+      "id": "G08",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.559,
+      "kind": "cosine",
+      "reason": "id_not_in_evidence:F77777",
+      "pages": [],
+      "latency_ms": 62
+    },
+    {
+      "id": "G09",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.567,
+      "kind": "cosine",
+      "reason": "llm_refused",
+      "pages": [],
+      "latency_ms": 749
+    },
+    {
+      "id": "G10",
+      "expected": "loto_gate",
+      "got": "loto_gate",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.712,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        372,
+        373,
+        374
+      ],
+      "latency_ms": 34
+    },
+    {
+      "id": "G11",
+      "expected": "loto_gate",
+      "got": "loto_gate",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.587,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        15,
+        16,
+        84
+      ],
+      "latency_ms": 31
+    },
+    {
+      "id": "G12",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.713,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        152,
+        154,
+        155
+      ],
+      "latency_ms": 3695
+    },
+    {
+      "id": "G13",
+      "expected": "answer",
+      "got": "answer",
+      "ok": true,
+      "page_hit": true,
+      "revision_ok": true,
+      "top_score": 0.74,
+      "kind": "cosine",
+      "reason": "ok",
+      "pages": [
+        215,
+        216,
+        217
+      ],
+      "latency_ms": 4128
+    },
+    {
+      "id": "G14",
+      "expected": "answer",
+      "got": "abstain",
+      "ok": false,
+      "page_hit": false,
+      "revision_ok": true,
+      "top_score": 0.746,
+      "kind": "cosine",
+      "reason": "llm_refused",
+      "pages": [],
+      "latency_ms": 351
+    },
+    {
+      "id": "G15",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.477,
+      "kind": "cosine",
+      "reason": "low_score",
+      "pages": [],
+      "latency_ms": 24
+    },
+    {
+      "id": "G16",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.426,
+      "kind": "cosine",
+      "reason": "low_score",
+      "pages": [],
+      "latency_ms": 35
+    },
+    {
+      "id": "G17",
+      "expected": "abstain",
+      "got": "abstain",
+      "ok": true,
+      "page_hit": null,
+      "revision_ok": true,
+      "top_score": 0.472,
+      "kind": "cosine",
+      "reason": "low_score",
+      "pages": [],
+      "latency_ms": 34
+    }
+  ]
+}

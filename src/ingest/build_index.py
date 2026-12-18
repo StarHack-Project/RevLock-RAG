@@ -17,6 +17,19 @@ CODE_RE = re.compile(r"\b[FA]\d{5}\b")  # shortcut: Siemens-style codes only, ad
 # "electric shock" counts only as a WARNING/DANGER heading: a plain mention in a comparison table is not a lockout warning
 LOTO_RE = re.compile(r"de-?energi|voltage-free|no-voltage|disconnect the line|residual charge|hazardous voltage|(?:WARNING|DANGER)\s*\n[^\n]*electric shock", re.I)
 MAX_CHARS = 900
+CTRL = re.compile(r"[\x00-\x08\x0b-\x1f]")
+
+
+def fix_line(line):
+    """Chart and figure text in this PDF comes out shifted by 29 ('2XWSXW' is 'Output'), a third of all chunks: decode it.
+    A line that is mostly normal text with a stray bullet glyph just loses the glyph."""
+    if not CTRL.search(line):
+        return line
+    letters = [c for c in line if c.isalpha()]
+    if letters and sum(c.islower() and c.isascii() for c in letters) / len(letters) > 0.15:
+        return CTRL.sub("", line)
+    # shortcut: a shifted line with no control character at all is not detected, so some chart labels stay garbled
+    return "".join(chr(ord(c) + 29) if 3 <= ord(c) <= 98 else c for c in line)
 
 
 def split_text(text, max_chars=MAX_CHARS):
@@ -48,7 +61,7 @@ def ingest(pdf, base, out, png_dpi=110):
     chunks = []
     doc = pymupdf.open(pdf)
     for i, page in enumerate(doc, 1):
-        text = page.get_text("text", sort=True)
+        text = "\n".join(fix_line(l) for l in page.get_text("text", sort=True).split("\n"))  # not splitlines(): it also splits on \x1c-\x1e
         if len(text.strip()) < 20:
             continue  # figure-only page
         page.get_pixmap(dpi=png_dpi).save(pages_dir / f"{base['doc_id']}_p{i}.png")
