@@ -59,9 +59,12 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
         if REFUSAL in answer:  # second line of defence: the model says the evidence does not cover the question (also when it appends the sentence to an answer: a half-answer is not an answer)
             ab, why, behavior, answer = True, "llm_refused", "abstain", REFUSAL
     cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"], c["source_type"]) for c in hits}, key=lambda x: (x[3] != "manual", x[2]))
+    excerpt = {}  # the manual's own words under the answer: the technician checks the source, not the model's paraphrase
+    for c in hits:
+        excerpt.setdefault((c["doc_id"], c["revision"], c["page"], c["source_type"]), c["text"][:600])
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
-           "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t} for d, r, p, t in cites],
+           "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
     audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,

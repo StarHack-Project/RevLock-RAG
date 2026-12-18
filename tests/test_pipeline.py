@@ -69,3 +69,8 @@ def test_answer_with_refusal_appended_is_abstain(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
     out = pipeline.run("F01018 nedir?", "EQ1", retrieval.Retriever(CHUNKS), lambda q, h: "Bazı adımlar var. Kanıt yetersiz — Mühendise Devret [not:1]")
     assert out["behavior"] == "abstain" and out["reason"] == "llm_refused" and out["answer"] == "Kanıt yetersiz — Mühendise Devret"
+
+
+def test_citations_carry_the_sources_own_text(monkeypatch, tmp_path):
+    out, _ = run("F01018 nedir?", monkeypatch, tmp_path)
+    assert all(c["excerpt"] and c["excerpt"] in next(x["text"] for x in CHUNKS if x["page"] == c["page"]) for c in out["citations"])

@@ -50,6 +50,8 @@ def show_citations(res):
     for c in res["citations"]:
         tag = "📘 Kılavuz" if c["source_type"] == "manual" else "🛠️ Onaylı saha notu"
         st.markdown(f"**{tag}** · {c['doc_id']} · rev {c['revision']} · sayfa {c['page']}")
+        with st.expander("Kılavuzdan alıntı (cevabın dayandığı metin)"):
+            st.text(c["excerpt"])
     for i, c in enumerate(c for c in res["citations"] if c["source_type"] == "manual"):
         img = call("GET", f"/page/{c['doc_id']}/{c['page']}")
         if img.ok:  # base64 inline: Streamlit's media cache showed a broken image for the same bytes
