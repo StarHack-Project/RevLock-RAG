@@ -54,3 +54,12 @@ def test_llm_refusal_is_recorded_as_abstain(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
     out = pipeline.run("F01018 nedir?", "EQ1", retrieval.Retriever(CHUNKS), lambda q, h: "Kanıt yetersiz — Mühendise Devret")
     assert out["behavior"] == "abstain" and out["abstained"] and out["reason"] == "llm_refused" and not out["citations"]
+
+
+def test_translation_feeds_search_only_and_keeps_codes(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    monkeypatch.setitem(pipeline.MIN_SCORE, "bm25", 0.1)
+    out = pipeline.run("fabrika ayarı p0294 nedir", "EQ1", retrieval.Retriever(CHUNKS), lambda q, h: "ok",
+                       translate=lambda q: "what is the factory setting")
+    assert out["search_query"] == "what is the factory setting p0294" and out["behavior"] == "answer"
+    assert [c["page"] for c in out["citations"]] == [3]

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
-from abstention import REFUSAL, abstain  # noqa: E402
+from abstention import ID_RE, REFUSAL, abstain  # noqa: E402
 from loto_gate import loto_gate  # noqa: E402
 from revision_lock import revision_lock  # noqa: E402
 
@@ -34,10 +34,13 @@ def network_isolated():
     return _net[1]
 
 
-def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False):
+def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False, translate=None):
+    """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question."""
     t0 = time.perf_counter()
+    search_q = translate(query) if translate else query
+    search_q += "".join(" " + i for i in ID_RE.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
     kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
-    hits, top, kind = retriever.search(query, kept)
+    hits, top, kind = retriever.search(search_q, kept)
     ab, why = abstain(query, hits, top, MIN_SCORE[kind])
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
     answer = None
@@ -53,7 +56,7 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
            "citations": [{"doc_id": d, "revision": r, "page": p} for d, r, p in cites],
-           "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
+           "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
     AUDIT.parent.mkdir(parents=True, exist_ok=True)
     with AUDIT.open("a", encoding="utf-8") as f:

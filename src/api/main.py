@@ -30,7 +30,7 @@ def health():
 
 @app.post("/ask")
 def ask(a: Ask):
-    return pipeline.run(a.query, a.equipment_id, retriever, ollama.llm, a.revision, a.loto_confirmed)
+    return pipeline.run(a.query, a.equipment_id, retriever, ollama.llm, a.revision, a.loto_confirmed, ollama.translate)
 
 
 @app.get("/page/{doc_id}/{page}")

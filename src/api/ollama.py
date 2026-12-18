@@ -26,3 +26,15 @@ def llm(query, hits):
                      {"role": "user", "content": f"KANIT:\n{evidence}\n\nSORU: {query}"}]})
     r.raise_for_status()
     return r.json()["message"]["content"].strip()
+
+
+TRANSLATE_SYSTEM = ("Translate the user's industrial maintenance question into English for searching a technical manual. "
+                    "Keep codes such as F01018, A07800 or p0294 exactly as written. Output only the translation.")
+
+
+def translate(query):
+    r = requests.post(f"{URL}/api/chat", timeout=120, json={
+        "model": LLM_MODEL, "stream": False, "options": {"temperature": 0},
+        "messages": [{"role": "system", "content": TRANSLATE_SYSTEM}, {"role": "user", "content": query}]})
+    r.raise_for_status()
+    return r.json()["message"]["content"].strip()
