@@ -12,9 +12,10 @@ from pathlib import Path
 import jsonschema
 import pymupdf
 
-SCHEMA = json.loads((Path(__file__).parents[2] / "schemas" / "chunk_metadata.json").read_text())
+SCHEMA = json.loads((Path(__file__).parents[2] / "schemas" / "chunk_metadata.json").read_text(encoding="utf-8"))
 CODE_RE = re.compile(r"\b[FA]\d{5}\b")  # shortcut: Siemens-style codes only, add patterns per vendor
-LOTO_RE = re.compile(r"de-?energi|voltage-free|no-voltage|disconnect the line|residual charge|electric shock|hazardous voltage", re.I)
+# "electric shock" counts only as a WARNING/DANGER heading: a plain mention in a comparison table is not a lockout warning
+LOTO_RE = re.compile(r"de-?energi|voltage-free|no-voltage|disconnect the line|residual charge|hazardous voltage|(?:WARNING|DANGER)\s*\n[^\n]*electric shock", re.I)
 MAX_CHARS = 900
 
 

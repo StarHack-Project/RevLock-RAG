@@ -28,11 +28,21 @@ def main(argv=None):
     ap.add_argument("--golden", default=str(ROOT / "eval" / "golden.jsonl"))
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--bm25-only", action="store_true")
+    ap.add_argument("--show", help="print the evidence chunks and the model answer for one golden id, e.g. G14")
     a = ap.parse_args(argv)
 
     pipeline.AUDIT = ROOT / "logs" / "eval_audit.jsonl"
     ret = retrieval.load(a.index, embed_fn=None if a.bm25_only else ollama.embed)
     llm = (lambda q, h: "(LLM atlandı)") if a.no_llm or a.bm25_only else ollama.llm
+    if a.show:
+        g = next(json.loads(l) for l in Path(a.golden).read_text(encoding="utf-8").splitlines() if json.loads(l)["id"] == a.show)
+        kept, _ = pipeline.revision_lock(ret.chunks, g["equipment_id"], None)
+        hits, top, kind = ret.search(g["query"], kept)
+        print(g["query"], f"\n{kind} top={top:.3f}")
+        for c in hits:
+            print(f"--- s.{c['page']} loto={c['loto_required']}\n{c['text'][:500]}")
+        print("--- model:", llm(g["query"], hits))
+        return
     rows = []
     for line in Path(a.golden).read_text(encoding="utf-8").splitlines():
         g = json.loads(line)

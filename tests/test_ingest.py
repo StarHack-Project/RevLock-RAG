@@ -42,3 +42,8 @@ def test_end_to_end(tmp_path):
     assert len(chunks) == 1 and chunks[0]["error_codes"] == ["F30001"]
     assert (tmp_path / "out" / "pages" / "T1_p1.png").exists()
     assert json.loads((tmp_path / "out" / "chunks.jsonl").read_text().splitlines()[0])["page"] == 1
+
+
+def test_loto_electric_shock_only_as_warning_heading():
+    assert bi.make_chunk("WARNING\nElectric shock due to interrupted protective conductor", 1, BASE)["loto_required"]
+    assert not bi.make_chunk("Risk: Risk of electric shock: Measure: Safe switch off", 1, BASE)["loto_required"]

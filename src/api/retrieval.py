@@ -52,4 +52,6 @@ def load(index_dir, embed_fn=None):
     chunks = [json.loads(line) for line in (d / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
     npy = d / "embeddings.npy"
     vecs = np.load(npy) if npy.exists() and embed_fn else None
+    if vecs is not None and len(vecs) != len(chunks):
+        raise ValueError(f"embeddings.npy has {len(vecs)} rows but chunks.jsonl has {len(chunks)}: re-run ingest with --embed")
     return Retriever(chunks, vecs, embed_fn)

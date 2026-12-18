@@ -48,3 +48,9 @@ def test_audit_line_written(monkeypatch, tmp_path):
     run("F01018 nedir?", monkeypatch, tmp_path)
     rec = json.loads((tmp_path / "audit.jsonl").read_text().splitlines()[0])
     assert rec["behavior"] == "answer" and "network_isolated" in rec and rec["latency_ms"] >= 0 and "answer" not in rec
+
+
+def test_llm_refusal_is_recorded_as_abstain(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    out = pipeline.run("F01018 nedir?", "EQ1", retrieval.Retriever(CHUNKS), lambda q, h: "Kanıt yetersiz — Mühendise Devret")
+    assert out["behavior"] == "abstain" and out["abstained"] and out["reason"] == "llm_refused" and not out["citations"]

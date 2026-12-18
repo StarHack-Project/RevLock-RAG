@@ -17,8 +17,8 @@ from loto_gate import loto_gate  # noqa: E402
 from revision_lock import revision_lock  # noqa: E402
 
 AUDIT = Path(os.getenv("AUDIT_LOG", "logs/audit.jsonl"))
-# shortcut: cosine threshold is a guess until it is calibrated on the golden set (Adım 7), override with MIN_COSINE.
-MIN_SCORE = {"cosine": float(os.getenv("MIN_COSINE", "0.45")), "bm25": float(os.getenv("MIN_BM25", "1.0")), "none": 0.0}
+# shortcut: 0.55 sits between the off-topic questions (0.43-0.48) and the lowest valid code-free one (0.59) on the 17-row golden set; override with MIN_COSINE.
+MIN_SCORE = {"cosine": float(os.getenv("MIN_COSINE", "0.55")), "bm25": float(os.getenv("MIN_BM25", "1.0")), "none": 0.0}
 _net = [0.0, True]
 
 
@@ -47,6 +47,8 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
         behavior = "loto_gate"
     else:
         behavior, answer = "answer", llm(query, hits)
+        if answer.startswith(REFUSAL):  # second line of defence: the model itself says the evidence does not cover the question
+            ab, why, behavior = True, "llm_refused", "abstain"
     cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"]) for c in hits}, key=lambda x: x[2])
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
