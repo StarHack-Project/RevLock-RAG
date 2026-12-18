@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QuarantineNote",
+  "description": "Technician field note. Enters the index only after engineer approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["note_id", "equipment_id", "author_role", "summary", "loto_steps", "status"],
+  "properties": {
+    "note_id": { "type": "string", "minLength": 1 },
+    "equipment_id": { "type": "string", "minLength": 1 },
+    "author_role": { "type": "string" },
+    "summary": { "type": "string", "minLength": 1 },
+    "loto_steps": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["pending_review", "approved", "rejected"] },
+    "reviewer_id": { "type": ["string", "null"] },
+    "reviewed_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["approved", "rejected"] } } },
+      "then": { "required": ["reviewer_id", "reviewed_at"], "properties": { "reviewer_id": { "type": "string" }, "reviewed_at": { "type": "string" } } }
+    }
+  ]
+}

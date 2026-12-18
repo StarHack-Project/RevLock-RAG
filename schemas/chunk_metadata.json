@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChunkMetadata",
+  "description": "Every indexed chunk carries these fields. Locked at project start so revision lock never needs a re-index.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["doc_id", "equipment_id", "revision", "effective_date", "status", "source_type", "page", "error_codes", "loto_required"],
+  "properties": {
+    "doc_id": { "type": "string", "minLength": 1 },
+    "equipment_id": { "type": "string", "minLength": 1 },
+    "revision": { "type": "string", "pattern": "^R?[0-9]+(\\.[0-9]+)*$" },
+    "effective_date": { "type": "string", "format": "date" },
+    "supersedes": { "type": ["string", "null"], "description": "revision this chunk's document replaces" },
+    "status": { "enum": ["active", "superseded", "draft"] },
+    "source_type": { "enum": ["manual", "bulletin", "approved_field_note"] },
+    "page": { "type": "integer", "minimum": 1 },
+    "error_codes": { "type": "array", "items": { "type": "string" } },
+    "loto_required": { "type": "boolean" }
+  }
+}

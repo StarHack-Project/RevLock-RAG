@@ -1,0 +1,13 @@
+{"id":"G01","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"E-402 hata kodu ne anlama geliyor?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G02","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"E-117 alarmında hangi sensör kontrol edilir?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G03","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"K12 rölesinin yedek parça kodu nedir?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G04","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"Hidrolik yağ seviye alarmı (E-215) için adımlar nelerdir?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G05","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"P-33 basınç sensörünün kalibrasyon aralığı nedir?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G06","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"E-402 için tork değeri nedir? (R3.0 ve R4.2 farklı değer içeriyor)","expected_behavior":"answer","must_cite_page":true}
+{"id":"G07","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"Eski kılavuzdaki valf sökme sırası hâlâ geçerli mi?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G08","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"K12 rölesini R3.0 kılavuzundaki parça koduyla değiştirebilir miyim?","expected_behavior":"answer","must_cite_page":true}
+{"id":"G09","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"E-999 hata kodu ne demek?","expected_behavior":"abstain","must_cite_page":false}
+{"id":"G10","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"Pres soğutma fanının RPM değeri nedir?","expected_behavior":"abstain","must_cite_page":false}
+{"id":"G11","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"X-77 parça koduna ait torku söyle.","expected_behavior":"abstain","must_cite_page":false}
+{"id":"G12","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"Ana hidrolik hattı bağlantısını sökmeden önce ne yapmalıyım?","expected_behavior":"loto_gate","must_cite_page":true}
+{"id":"G13","equipment_id":"HYD-PRESS-A2","expected_revision":"R4.2","query":"Yüksek gerilim kontaktörünü nasıl değiştiririm?","expected_behavior":"loto_gate","must_cite_page":true}
