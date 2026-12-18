@@ -1,0 +1,92 @@
+"""Ingest a manual PDF into chunks.jsonl (+ page PNGs, + optional local embeddings).
+
+Only talks to localhost (Ollama) and only with --embed. No other network access.
+"""
+import argparse
+import datetime
+import json
+import re
+import sys
+from pathlib import Path
+
+import jsonschema
+import pymupdf
+
+SCHEMA = json.loads((Path(__file__).parents[2] / "schemas" / "chunk_metadata.json").read_text())
+CODE_RE = re.compile(r"\b[FA]\d{5}\b")  # shortcut: Siemens-style codes only, add patterns per vendor
+LOTO_RE = re.compile(r"de-?energi|voltage-free|no-voltage|disconnect the line|residual charge|electric shock|hazardous voltage", re.I)
+MAX_CHARS = 900
+
+
+def split_text(text, max_chars=MAX_CHARS):
+    """Greedy split on line boundaries so a table row is never cut in half."""
+    chunks, cur = [], ""
+    for line in (l.strip() for l in text.splitlines()):
+        if not line:
+            continue
+        if cur and len(cur) + len(line) + 1 > max_chars:
+            chunks.append(cur)
+            cur = ""
+        cur = f"{cur}\n{line}" if cur else line
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def make_chunk(text, page, base):
+    meta = {**base, "page": page, "error_codes": sorted(set(CODE_RE.findall(text))), "loto_required": bool(LOTO_RE.search(text))}
+    datetime.date.fromisoformat(meta["effective_date"])  # schema's "format" is not enforced by default
+    jsonschema.validate(meta, SCHEMA)  # reject bad metadata at ingest, not at query time
+    return {"text": text, **meta}
+
+
+def ingest(pdf, base, out, png_dpi=110):
+    out = Path(out)
+    pages_dir = out / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    chunks = []
+    doc = pymupdf.open(pdf)
+    for i, page in enumerate(doc, 1):
+        text = page.get_text("text", sort=True)
+        if len(text.strip()) < 20:
+            continue  # figure-only page
+        page.get_pixmap(dpi=png_dpi).save(pages_dir / f"{base['doc_id']}_p{i}.png")
+        chunks += [make_chunk(t, i, base) for t in split_text(text)]
+    (out / "chunks.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in chunks) + "\n", encoding="utf-8")
+    return chunks
+
+
+def embed(chunks, out, model="bge-m3", url="http://127.0.0.1:11434/api/embed", batch=16):
+    import numpy as np
+    import requests
+
+    vecs = []
+    for i in range(0, len(chunks), batch):
+        r = requests.post(url, json={"model": model, "input": [c["text"] for c in chunks[i:i + batch]]}, timeout=120)
+        r.raise_for_status()
+        vecs += r.json()["embeddings"]
+    np.save(Path(out) / "embeddings.npy", np.array(vecs, dtype="float32"))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pdf", required=True)
+    ap.add_argument("--doc-id", required=True)
+    ap.add_argument("--equipment", required=True)
+    ap.add_argument("--revision", required=True)
+    ap.add_argument("--effective-date", required=True, help="YYYY-MM-DD")
+    ap.add_argument("--status", default="active", choices=["active", "superseded", "draft"])
+    ap.add_argument("--supersedes", default=None)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--embed", action="store_true", help="also write embeddings via local Ollama (bge-m3)")
+    a = ap.parse_args(argv)
+    base = {"doc_id": a.doc_id, "equipment_id": a.equipment, "revision": a.revision, "effective_date": a.effective_date,
+            "supersedes": a.supersedes, "status": a.status, "source_type": "manual"}
+    chunks = ingest(a.pdf, base, a.out)
+    if a.embed:
+        embed(chunks, a.out)
+    print(f"{len(chunks)} chunks, {len({c['page'] for c in chunks})} pages -> {a.out}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

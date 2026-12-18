@@ -1,0 +1,9 @@
+pymupdf
+jsonschema
+rank_bm25
+numpy
+requests
+fastapi
+uvicorn
+streamlit
+pytest
