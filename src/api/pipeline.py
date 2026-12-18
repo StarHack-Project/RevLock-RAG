@@ -56,8 +56,8 @@ def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False
         behavior = "loto_gate"
     else:
         behavior, answer = "answer", llm(query, hits)
-        if answer.startswith(REFUSAL):  # second line of defence: the model itself says the evidence does not cover the question
-            ab, why, behavior = True, "llm_refused", "abstain"
+        if REFUSAL in answer:  # second line of defence: the model says the evidence does not cover the question (also when it appends the sentence to an answer: a half-answer is not an answer)
+            ab, why, behavior, answer = True, "llm_refused", "abstain", REFUSAL
     cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"], c["source_type"]) for c in hits}, key=lambda x: (x[3] != "manual", x[2]))
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],

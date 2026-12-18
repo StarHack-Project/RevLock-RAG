@@ -2,6 +2,7 @@
 Sonra:  streamlit run ui/app.py
 Arayüz sadece yerel API ile konuşur; kural kararlarının hepsi API tarafındadır, burada karar verilmez.
 """
+import base64
 import os
 from pathlib import Path
 
@@ -49,12 +50,11 @@ def show_citations(res):
     for c in res["citations"]:
         tag = "📘 Kılavuz" if c["source_type"] == "manual" else "🛠️ Onaylı saha notu"
         st.markdown(f"**{tag}** · {c['doc_id']} · rev {c['revision']} · sayfa {c['page']}")
-    manual = [c for c in res["citations"] if c["source_type"] == "manual"]
-    if manual:
-        c = manual[0]
+    for i, c in enumerate(c for c in res["citations"] if c["source_type"] == "manual"):
         img = call("GET", f"/page/{c['doc_id']}/{c['page']}")
-        if img.ok:
-            st.image(img.content, caption=f"{c['doc_id']} sayfa {c['page']} (kanıt)", use_container_width=True)
+        if img.ok:  # base64 inline: Streamlit's media cache showed a broken image for the same bytes
+            with st.expander(f"Kanıt sayfası {c['page']}", expanded=i == 0):
+                st.markdown(f'<img style="width:100%" src="data:image/png;base64,{base64.b64encode(img.content).decode()}">', unsafe_allow_html=True)
 
 
 def ask_screen():
@@ -72,7 +72,8 @@ def ask_screen():
         st.error("⛔ Kanıt yetersiz — Mühendise Devret")
         st.caption(f"Neden: {res['reason']}")
     elif res["behavior"] == "loto_gate":
-        st.warning(f"⚠️ Kilitleme/Etiketleme (LOTO) gerekli. Kılavuz sayfaları: {res['loto_pages']}")
+        where = f"Kılavuz sayfaları: {res['loto_pages']}" if res["loto_pages"] else "Soru, enerjili ekipmanda riskli bir işlem içeriyor (sök/değiştir/dokun)."
+        st.warning(f"⚠️ Kilitleme/Etiketleme (LOTO) gerekli. {where}")
         ok = st.checkbox("Enerjiyi kestim, LOTO adımlarını uyguladım ve doğruladım")
         if st.button("Cevabı göster", disabled=not ok):
             with st.spinner("Çalışıyor…"):
@@ -81,7 +82,7 @@ def ask_screen():
             st.rerun()
     else:
         if res["loto_required"]:
-            st.info(f"LOTO onaylandı (sayfalar {res['loto_pages']}).")
+            st.info("LOTO onaylandı.")
         st.markdown(res["answer"])
         show_citations(res)
     st.caption("🔌 Ağ izole: " + ("evet" if res["network_isolated"] else "HAYIR — internet erişimi var"))

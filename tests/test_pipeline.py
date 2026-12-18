@@ -63,3 +63,9 @@ def test_translation_feeds_search_only_and_keeps_codes(monkeypatch, tmp_path):
                        translate=lambda q: "what is the factory setting")
     assert out["search_query"] == "what is the factory setting p0294" and out["behavior"] == "answer"
     assert [c["page"] for c in out["citations"]] == [3]
+
+
+def test_answer_with_refusal_appended_is_abstain(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    out = pipeline.run("F01018 nedir?", "EQ1", retrieval.Retriever(CHUNKS), lambda q, h: "Bazı adımlar var. Kanıt yetersiz — Mühendise Devret [not:1]")
+    assert out["behavior"] == "abstain" and out["reason"] == "llm_refused" and out["answer"] == "Kanıt yetersiz — Mühendise Devret"
