@@ -44,3 +44,7 @@ def test_abstain_when_no_evidence_or_low_score_or_code_missing():
 def test_answer_when_code_present():
     assert abstain("F01018 nedir?", [ch("F01018 power-up aborted")], 5.0, 1.0) == (False, "ok")
     assert abstain("p0294 nedir?", [ch("p0294 Power unit warning")], 5.0, 1.0) == (False, "ok")
+
+
+def test_code_in_evidence_beats_low_score():
+    assert abstain("F01018 nedir?", [ch("F01018 power-up aborted")], 0.1, 0.5) == (False, "ok")

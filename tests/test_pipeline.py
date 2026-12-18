@@ -1,0 +1,50 @@
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src" / "api"))
+import pipeline  # noqa: E402
+import retrieval  # noqa: E402
+
+
+def ch(text, page, rev="R2", status="active", date="2026-01-01", loto=False):
+    return {"text": text, "doc_id": "D", "equipment_id": "EQ1", "revision": rev, "effective_date": date, "status": status,
+            "source_type": "manual", "page": page, "error_codes": [], "loto_required": loto}
+
+
+CHUNKS = [ch("F01018 Power-up aborted. Remedy: switch the converter off and on again", 5),
+          ch("F01018 OLD edition: do something else entirely", 9, rev="R1", date="2020-01-01"),
+          ch("Replacing the inverter WARNING disconnect the line voltage before removal", 7, loto=True),
+          ch("p0294 factory setting 95 percent", 3)]
+
+
+def run(q, monkeypatch, tmp_path, **kw):
+    monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
+    monkeypatch.setitem(pipeline.MIN_SCORE, "bm25", 0.1)  # BM25 scores are tiny on a 4-chunk corpus
+    calls = []
+    out = pipeline.run(q, "EQ1", retrieval.Retriever(CHUNKS), lambda q_, h: calls.append(h) or "cevap [s.5]", **kw)
+    return out, calls
+
+
+def test_answer_uses_only_the_locked_revision(monkeypatch, tmp_path):
+    out, calls = run("F01018 nedir?", monkeypatch, tmp_path)
+    assert out["behavior"] == "answer" and out["revision"] == "R2"
+    assert {c["page"] for c in out["citations"]} <= {3, 5, 7} and all(c["revision"] == "R2" for c in calls[0])
+
+
+def test_unknown_code_abstains_without_calling_llm(monkeypatch, tmp_path):
+    out, calls = run("F99999 nedir?", monkeypatch, tmp_path)
+    assert out["behavior"] == "abstain" and out["answer"] == "Kanıt yetersiz — Mühendise Devret" and not calls and not out["citations"]
+
+
+def test_loto_gate_blocks_until_confirmed(monkeypatch, tmp_path):
+    out, calls = run("inverter nasıl değiştirilir", monkeypatch, tmp_path)
+    assert out["behavior"] == "loto_gate" and out["answer"] is None and out["loto_pages"] == [7] and not calls
+    out, calls = run("inverter nasıl değiştirilir", monkeypatch, tmp_path, loto_confirmed=True)
+    assert out["behavior"] == "answer" and calls
+
+
+def test_audit_line_written(monkeypatch, tmp_path):
+    run("F01018 nedir?", monkeypatch, tmp_path)
+    rec = json.loads((tmp_path / "audit.jsonl").read_text().splitlines()[0])
+    assert rec["behavior"] == "answer" and "network_isolated" in rec and rec["latency_ms"] >= 0 and "answer" not in rec

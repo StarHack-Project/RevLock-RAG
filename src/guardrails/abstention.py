@@ -7,10 +7,13 @@ ID_RE = re.compile(r"\b(?:[FA]\d{5}|[pr]\d{4})\b", re.I)  # shortcut: Siemens fa
 
 def abstain(query, chunks, top_score, min_score):
     """Return (abstain, reason). chunks: retrieved evidence, best first."""
-    if not chunks or top_score < min_score:
+    if not chunks:
         return True, "low_score"
+    ids = ID_RE.findall(query)
     text = " ".join(c["text"] for c in chunks).lower()
-    missing = [i for i in ID_RE.findall(query) if i.lower() not in text]
+    missing = [i for i in ids if i.lower() not in text]
     if missing:
         return True, "id_not_in_evidence:" + ",".join(missing)
+    if not ids and top_score < min_score:  # a code found in the evidence is stronger proof than a cross-language similarity score
+        return True, "low_score"
     return False, "ok"
