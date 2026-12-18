@@ -16,5 +16,7 @@ Tamamen yerel (air-gapped) çalışan endüstriyel bakım asistanı. Çalışma 
 
 ## Eval
 
-`eval/golden.jsonl` (13 senaryo: 5 kod, 3 revizyon tuzağı, 3 abstention, 2 LOTO). `src/eval/run_eval.py` bunları API'ye karşı koşturur.
-Not: golden sorularındaki kod/parça adları yer tutucudur; örnek kılavuz seçilince gerçek değerlerle güncellenir.
+`eval/golden.jsonl` (11 senaryo: 6 cevap, 3 abstention, 2 LOTO; revizyon tuzakları ikinci baskıyla eklenecek). `src/eval/run_eval.py` bunları API'ye karşı koşturur.
+
+Örnek doküman: Siemens SINAMICS G120C Operating Instructions, 09/2017, FW V4.7 SP9 (yerelde tutulur, repoya girmez).
+Revizyon tuzakları (eski/yeni baskı çelişkisi) ikinci bir baskı eklenince golden.jsonl'e eklenecek.

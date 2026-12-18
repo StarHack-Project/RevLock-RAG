@@ -8,3 +8,4 @@ logs/*.jsonl
 *.gguf
 *.bin
 .pytest_cache/
+data/manuals/
