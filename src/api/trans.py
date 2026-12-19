@@ -71,10 +71,10 @@ PAIRS = [(re.compile(r"\b(increas|rais|extend)", re.I), re.compile(r"art[ıi]r|y
          (re.compile(r"\b(switch(es)? on|turn(s)? on|power(s)? on|enable|activat|connect)", re.I), re.compile(r"\baç|çalıştır|etkinleştir|aktif|bağla"))]
 # English term in the source -> the Turkish term the line must use (the 7B model once wrote "hacim gerilimi" for "line voltage")
 GLOSSARY = [(re.compile(p_, re.I), re.compile(t_, re.I), name) for p_, t_, name in [
-    (r"line voltage", r"şebeke gerilim", "şebeke gerilimi"), (r"line phase", r"şebeke faz", "şebeke fazları"),
+    (r"line voltage", r"şebeke (gerilim|voltaj)", "şebeke gerilimi"), (r"line phase", r"şebeke faz", "şebeke fazları"),
     (r"line supply|line quality", r"şebeke", "şebeke"), (r"ramp-down", r"yavaşlama|rampa|ramp", "yavaşlama süresi/rampası"),
     (r"ramp-up|acceleration ramp", r"hızlanma|ivmelenme", "hızlanma rampası"), (r"rounding", r"yuvarlama", "yuvarlama"),
-    (r"overvoltage", r"aşırı.*gerilim|gerilim.*aşırı", "aşırı gerilim"), (r"undervoltage", r"düşük.*gerilim|gerilim.*düşük", "düşük gerilim"),
+    (r"overvoltage", r"aşırı.*(gerilim|voltaj)|(gerilim|voltaj).*aşırı", "aşırı gerilim"), (r"undervoltage", r"düşük.*(gerilim|voltaj)|(gerilim|voltaj).*düşük", "düşük gerilim"),
     (r"overcurrent", r"aşırı.*akım|akım.*aşırı", "aşırı akım"), (r"power supply", r"besleme|güç kaynağı", "besleme"),
     (r"memory card", r"bellek kartı|hafıza kartı", "bellek kartı"), (r"commission", r"devreye", "devreye alma"),
     (r"short-circuit", r"kısa devre", "kısa devre"), (r"ground fault", r"toprak", "toprak hatası"),
@@ -88,6 +88,22 @@ GLOSSARY = [(re.compile(p_, re.I), re.compile(t_, re.I), name) for p_, t_, name 
 # manual words the translator reads the wrong way ("line voltage" became "çizgi voltajı"): the model gets the unambiguous English word,
 # the check still judges the manual's own line
 CLEAR = [(re.compile(r"\bline (voltage|phase|supply|side|frequency|filter|reactor)", re.I), r"mains \1")]
+
+
+ORDERS = set("do don't dont never press check switch turn remove disconnect wait ensure make use touch open close connect disable enable set select "
+             "replace insert tighten loosen verify danger warning caution notice note notes".split())
+
+
+def is_label(line):
+    """A short title-case menu or table label ("Setting Description Page", "Stop Program 414"). A small model drops or invents words in such a line,
+    and a checker cannot tell, so it is shown as the manual wrote it: the technician reads the screen's own words."""
+    ws = line.strip().split()
+    if ws and ws[0].lower() in ORDERS:  # an instruction or a safety word is never left to chance
+        return False
+    if sum(w[:1].isalpha() for w in ws) < 2 or any(re.fullmatch(r"[A-Za-z]{1,3}\d{3,6}", w) for w in ws):  # one word, or a fault/parameter code line: translated
+        return False
+    return 0 < len(ws) <= 4 and line.rstrip()[-1:] not in ".!?:;" and not re.search(r"[.!?]\s", line) \
+        and all(w[:1].isupper() or any(ch.isdigit() for ch in w) or w in ("&", "-", "/") for w in ws) and any(w[:1].isalpha() for w in ws)
 
 
 def clarify(line):
@@ -251,8 +267,13 @@ def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
     masked = [mask(u) if keep_quotes else (u, []) for u in units]
     src = [m[0] for m in masked]
     dead = threading.Event()
+    as_written = {i for i, u in enumerate(src) if lang == "en" and is_label(u)}
 
     def settle(i):
+        if i in as_written:
+            if on_line:
+                on_line(i, unmask(src[i], masked[i][1]))
+            return src[i], None, None
         if dead.is_set():  # the model is down: do not wait for it once per line
             return None, None, "model hatası: atlandı"
         draft = getattr(on_line, "draft", None) if getattr(tr, "streams", False) else None
@@ -289,7 +310,7 @@ def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
 
     with ThreadPoolExecutor(max(1, min(PAR, len(units)))) as ex:
         done = list(ex.map(settle, range(len(units))))
-    out = [unmask(fix_terms(d[0]), masked[i][1]) if d[0] else None for i, d in enumerate(done)]
+    out = [(src[i] if i in as_written else unmask(fix_terms(d[0]), masked[i][1])) if d[0] else None for i, d in enumerate(done)]
     err = next((d[2] for d in done if d[2]), None)
     if err:  # the model is down or timed out; lines checked before that still show their screen labels, not [L1]
         return out, [{"line": "(tüm istek)", "why": err}]

@@ -23,6 +23,11 @@ MODEL = re.compile(r"\b(?=[A-Z0-9/-]*\d)[A-Z0-9]{2,}-[A-Z0-9/-]{3,}\b")  # a par
 ACTIVE = ("approved",)
 
 
+def _comparable(model):
+    """An order number ("6SL3200-0AE17-5AB0", "6sl3200 0ae17 5ab0") can be looked up in the manual; a remark ("2021 model, M4") cannot."""
+    return any(ch.isdigit() for ch in model) and not any(t.isalpha() and len(t) >= 4 for t in re.split(r"[\s,;]+", model))
+
+
 def parts_in(query):
     """The part keys a question is about (may be empty)."""
     return [k for k, rx in _RX.items() if rx.search(query)]
@@ -49,6 +54,8 @@ def check(query, evidence, unit_parts):
             st, note = "no_unit", "Makine numarası seçilmedi: parça modeli kılavuzla karşılaştırılamadı. Cevap kılavuzdaki modele göredir."
         elif not model:
             st, note = "unregistered", f"Bu makine numarası için «{label}» modeli kayıtlı değil. Cevap kılavuzdaki modele göredir; parçanın modelini kontrol et."
+        elif not any(_comparable(m) for m in models):  # "2021 model, M4": a remark, not an order number, so there is nothing to compare mechanically
+            st, note = "recorded", f"Bu makine numarasında «{label}» için kayıt var: {model}. Sipariş numarası olmadığı için kılavuzla otomatik karşılaştırılamadı; parça standarttan farklı olabilir, uygulamadan önce kaydı oku."
         elif any(_squash(m) in text for m in models):
             st, note = "match", f"«{label}» modeli ({model}) kılavuzdaki modelle uyuşuyor."
         elif named:

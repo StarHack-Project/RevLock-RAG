@@ -137,6 +137,8 @@ def show_part_check(res):
             st.markdown(chip("🔧 " + c["note"], "ok"), unsafe_allow_html=True)
         elif c["status"] == "mismatch":
             banner("warn", "⚠️ Parça modeli uyuşmuyor", c["note"])
+        elif c["status"] == "recorded":
+            st.info("🔧 " + c["note"])
         else:
             st.caption("🔧 " + c["note"])
 
@@ -269,8 +271,12 @@ def ask_screen():
         banner("warn", "⚠️ Kilitleme/Etiketleme (LOTO) gerekli", where)
         ok = st.checkbox("Enerjiyi kestim, LOTO adımlarını uyguladım ve doğruladım")
         if st.button("Cevabı göster", disabled=not ok, type="primary"):
-            post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True, "unit": chosen_unit()})
-            st.rerun()
+            t = call("POST", "/loto/confirm", json={"equipment_id": equipment(), "query": SS.last["query"]})
+            if t.ok:  # the server records the confirmation and issues the ticket that opens the gate
+                post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_ticket": body(t)["ticket"], "unit": chosen_unit()})
+                st.rerun()
+            else:
+                st.error(detail(t, "LOTO onayı kaydedilemedi"))
     else:
         if res["loto_required"]:
             banner("ok", "✅ LOTO onaylandı", "Cevap aşağıda.")
@@ -404,13 +410,15 @@ def unit_screen():
 
 
 def review_screen():
-    r = call("GET", "/units", params={"equipment_id": equipment(), "status": "pending_review"})
+    r = call("GET", "/units", params={"status": "pending_review"})  # every machine, not only the selected one
     waiting = body(r) if r.ok and isinstance(body(r), list) else []
+    kinds = body(call("GET", "/parts")) or {}
+    names = {m["equipment_id"]: m["name"] for m in meta(SS.token)}
     if waiting:
-        st.subheader("Bekleyen parça kayıtları")
+        st.subheader(f"Bekleyen parça kayıtları ({len(waiting)})")
     for x in waiting:
         with st.container(border=True):
-            st.markdown(chip("Onay bekliyor", "warn") + chip(x["unit_no"], "info") + " " + unit_line(x, body(call("GET", "/parts")) or {}) + f" · yazar {x['author_id']} · `{x['rec_id']}`", unsafe_allow_html=True)
+            st.markdown(chip("Onay bekliyor", "warn") + chip(names.get(x["equipment_id"], x["equipment_id"]), "info") + chip("No " + x["unit_no"], "info") + " " + unit_line(x, kinds) + f" · yazar {x['author_id']} · `{x['rec_id']}`", unsafe_allow_html=True)
             if x.get("note"):
                 st.caption(x["note"])
             a, b = st.columns(2)

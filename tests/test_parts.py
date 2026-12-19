@@ -65,3 +65,10 @@ def test_two_different_screws_of_one_machine_are_two_entries_and_either_model_ma
     assert one("vida nasıl sökülür", {"screw": ["M4-2022", "M5-STD"]}, "Use screw 6SL3200-0AE17-5AB0")[0]["status"] == "mismatch"
     rec = units.list_records("EQ1")[0]
     assert rec["label"] == "sol alt vida" and rec["note"].startswith("2021")
+
+
+def test_a_remark_instead_of_an_order_number_is_shown_not_compared():
+    out = one("vida nasıl sökülür", {"screw": ["2021 model, M4"]}, "Remove screw 6SL3200-0AE17-5AB0.")
+    assert out[0]["status"] == "recorded" and "2021 model, M4" in out[0]["note"]
+    mixed = one("vida nasıl sökülür", {"screw": ["2021 model, M4", "93-1234"]}, "Remove screw 6SL3200-0AE17-5AB0.")
+    assert mixed[0]["status"] == "mismatch"  # one comparable number is enough to compare

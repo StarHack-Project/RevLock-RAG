@@ -305,3 +305,12 @@ def test_a_machine_whose_part_belongs_to_an_older_edition_is_answered_from_that_
     pinned = run(q, monkeypatch, tmp_path, revision="2024", unit_parts={"fan": "6SL3200-0SF12-0AA0"}, **kw)
     assert pinned["revision"] == "2024" and pinned["revision_switch"] is None  # a revision the technician chose stays
     assert run(q, monkeypatch, tmp_path, **kw)["revision"] == "2024"  # no machine number: the newest, as before
+
+
+def test_without_vectors_a_passage_must_cover_more_of_the_question(monkeypatch, tmp_path):
+    """Ollama down -> BM25 only: a question that shares only part of its words with a page is refused (a false refusal is the safe error)."""
+    page = [ch("Spindle warm-up program runs twenty minutes before the first part", 3)] + [ch(f"Chapter {i} describes coolant, doors, lamps and filters", 10 + i) for i in range(8)]
+    full = "spindle warm-up program twenty minutes"
+    assert run(full, monkeypatch, tmp_path, chunks=page)["behavior"] == "answer"
+    half = run("spindle weather today recipe", monkeypatch, tmp_path, chunks=page)
+    assert half["behavior"] == "abstain" and half["reason"].startswith("no_matching_passage")

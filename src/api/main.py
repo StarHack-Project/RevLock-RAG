@@ -19,6 +19,7 @@ import pipeline
 import retrieval
 import trans
 import parts
+import loto_ticket
 import store
 import units
 import users
@@ -54,7 +55,7 @@ class Ask(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     equipment_id: str
     revision: str | None = None
-    loto_confirmed: bool = False
+    loto_ticket: str | None = Field(default=None, max_length=100)  # from POST /loto/confirm; a bare "confirmed" flag from the client is not accepted
     unit: str | None = Field(default=None, max_length=40)  # the machine number: its registered part models are checked against the answer
     defer: bool = False  # True: answer at once with the manual's own text, Turkish follows via GET /ask/{job}
 
@@ -159,7 +160,7 @@ _JOB_TTL = 1800
 
 
 def _run(a, u, **kw):
-    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
+    return pipeline.run(a.query, a.equipment_id, current(), a.revision, loto_ticket.valid(a.loto_ticket, u["username"], a.equipment_id, a.query), ollama.translate, user=u["username"],
                         tr_row=ollama.translate_row, lang=manual_lang(a.equipment_id), prof=PROFILES.get(a.equipment_id),
                         unit_parts=units.lookup(a.equipment_id, a.unit) if a.unit else None, **kw)
 
@@ -196,6 +197,20 @@ def ask_result(job: str, u=Depends(user)):
     if not j or j["user"] != u["username"]:
         raise HTTPException(404, "unknown job")
     return {**{k: v for k, v in j.items() if k not in ("user", "ts", "live")}, "lines": j["live"].ordered(), "items": j["live"].items()}
+
+
+class LotoConfirm(BaseModel):
+    equipment_id: str
+    query: str = Field(min_length=1, max_length=1000)
+
+
+@app.post("/loto/confirm")
+def loto_confirm(c: LotoConfirm, u=Depends(user)):
+    """The technician states that the energy is isolated (LOTO applied). Audited; the returned ticket opens the gate for this question for 10 minutes."""
+    if not any(x["equipment_id"] == c.equipment_id for x in base.chunks):
+        raise HTTPException(400, "unknown equipment")
+    pipeline.audit({"event": "loto_confirm", "user": u["username"], "equipment_id": c.equipment_id, "query": c.query})
+    return {"ticket": loto_ticket.issue(u["username"], c.equipment_id, c.query), "ttl": loto_ticket.TTL}
 
 
 class Text(BaseModel):
@@ -242,8 +257,8 @@ def part_kinds(u=Depends(user)):
 
 
 @app.get("/units")
-def unit_list(equipment_id: str, status: str | None = None, u=Depends(user)):
-    """Machine numbers and their registered part models. A technician sees approved entries and his own."""
+def unit_list(equipment_id: str | None = None, status: str | None = None, u=Depends(user)):
+    """Machine numbers and their registered part models (no equipment_id: every machine). A technician sees approved entries and his own."""
     return [r for r in units.list_records(equipment_id, status) if u["role"] == "engineer" or r["status"] == "approved" or r["author_id"] == u["username"]]
 
 

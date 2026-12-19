@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "src" / "api"))
+import machine_profile  # noqa: E402
 import ollama  # noqa: E402
 import pipeline  # noqa: E402
 import retrieval  # noqa: E402
@@ -27,7 +28,8 @@ def main(argv=None):
     ap.add_argument("--index", default=str(ROOT / "data" / "index"))
     ap.add_argument("--golden", default=str(ROOT / "eval" / "golden.jsonl"))
     ap.add_argument("--translate-answers", action="store_true", help="also run the Turkish rendering of the answers")
-    ap.add_argument("--bm25-only", action="store_true")
+    ap.add_argument("--out", default=str(ROOT / "eval" / "results.json"), help="where the metrics are written (the held-out set must not overwrite the golden results)")
+    ap.add_argument("--bm25-only", action="store_true", help="no Ollama: a question's \"query_en\" (a hand-written English version) is searched instead of the Turkish text")
     ap.add_argument("--no-translate", action="store_true", help="search with the Turkish question as it is (for comparison)")
     ap.add_argument("--show", help="print the evidence chunks and the model answer for one golden id, e.g. G14")
     a = ap.parse_args(argv)
@@ -47,10 +49,13 @@ def main(argv=None):
         o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, loto_confirmed=True, tr_row=tr_row)
         print(f"--- cevap ({o['answer_mode']}, {o['reason']}):\n{o['answer']}")
         return
+    idx = Path(a.index)
+    equip = json.loads((idx / "equipment.json").read_text(encoding="utf-8")) if (idx / "equipment.json").exists() else {}
+    profiles = {e: machine_profile.of_machine(e, ret.chunks, equip) for e in {c["equipment_id"] for c in ret.chunks}}  # each machine is judged with its own profile, as the API does
     rows = []
     for line in Path(a.golden).read_text(encoding="utf-8").splitlines():
         g = json.loads(line)
-        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, tr_row=tr_row)
+        o = pipeline.run(g["query_en"] if a.bm25_only and g.get("query_en") else g["query"], g["equipment_id"], ret, translate=translate, tr_row=tr_row, prof=profiles.get(g["equipment_id"]), lang=equip.get(g["equipment_id"], {}).get("lang", "en"))
         pages = [c["page"] for c in o["citations"]]
         rows.append({"id": g["id"], "expected": g["expected_behavior"], "got": o["behavior"], "ok": o["behavior"] == g["expected_behavior"],
                      "page_hit": (g["expected_page"] in pages) if g.get("expected_page") else None,
@@ -73,7 +78,7 @@ def main(argv=None):
     for r in rows:
         print(f"{r['id']:4} {r['expected']:10} {r['got']:10} {r['top_score']:6.3f}  {r['reason'][:26]:26} {r['pages']}{'' if r['ok'] else '   <-- HATA'}")
     print(json.dumps(m, ensure_ascii=False, indent=2))
-    (ROOT / "eval" / "results.json").write_text(json.dumps({"metrics": m, "rows": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
+    Path(a.out).write_text(json.dumps({"metrics": m, "rows": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

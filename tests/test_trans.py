@@ -159,3 +159,19 @@ def test_the_model_reads_mains_where_the_manual_says_line_and_the_check_judges_t
     assert sent == ["1. Check the mains voltage (p0210)."] and out == ["Şebeke gerilimini kontrol edin (p0210)."] and not fails
     out, fails = trans.translate_units(["Check the line voltage (p0210)."], lambda text, lang="en": "1. Çizgi voltajını kontrol edin (p0210).")
     assert out == [None] and "şebeke gerilimi" in fails[0]["why"]  # the glossary check still sees the manual's 'line voltage'
+
+
+def test_short_title_case_labels_are_shown_as_written_and_instructions_are_translated():
+    assert trans.is_label("Setting Description Page") and trans.is_label("Stop Program 414")
+    assert not trans.is_label("Press CYCLE START") and not trans.is_label("Do Not Touch") and not trans.is_label("Danger")
+    assert not trans.is_label("Switch off power.") and not trans.is_label("Check the line voltage (p0210)")
+    calls = []
+    out, fails = trans.translate_units(["Setting Description Page", "Switch off the power supply."], lambda raw, lang="en": calls.append(raw) or "1. Besleme gerilimini kapatın.")
+    assert out[0] == "Setting Description Page" and out[1] and not fails
+    assert len(calls) == 1  # the label never went to the model
+
+
+def test_line_voltage_may_be_written_voltaj_or_gerilim():
+    assert trans.check_line("Check the line voltage (p0210).", "Şebeke voltajını kontrol edin (p0210).") is None
+    assert trans.check_line("Check the line voltage (p0210).", "Şebeke gerilimini kontrol edin (p0210).") is None
+    assert trans.check_line("Check the line voltage (p0210).", "Çizgi voltajını kontrol edin (p0210).") is not None

@@ -1,7 +1,25 @@
 # RevLock RAG — İnceleme ve İyileştirme Raporu (19 Aralık 2026)
 
 Kapsam: tüm kaynak kod, testler, README/mimari belgesi, commit geçmişi (GitHub `main`) ve projenin alanı (endüstriyel bakım, LOTO, kılavuz uyumluluğu).
-Başlangıç durumu: 71 test geçiyordu. Şimdi: 75 test geçiyor (4 yeni test). Gerçek Ollama ve gerçek kılavuz indeksi bu incelemede **çalıştırılmadı**; eval ve probe sonuçları README'dekilerdir.
+Başlangıç durumu: 71 test geçiyordu. İlk tur sonunda 75, ikinci tur sonunda 114 test geçiyor (`python -m pytest -q`). Gerçek Ollama bu raporun yazıldığı ortamda **çalıştırılmadı**; gerçek modelli sonuçlar `eval/results.json` içindeki, ekibin kendi makinesinde alınmış koşudur.
+
+## 0. İkinci tur (19 Aralık): hackathon beklentilerine göre eksiklerin kapatılması
+
+| Eksik | Ne yapıldı | Durum |
+|---|---|---|
+| LOTO onayı istemciden geliyordu (aşağıda madde 3.2) | `POST /loto/confirm` sunucu biletini verir (kullanıcı + makine + soru özetine bağlı, 10 dk, bellekte); `/ask` yalnızca geçerli biletle kapıyı açar; onay denetim kaydına yazılır | **Kapandı** (testli) |
+| Denetim kaydı değiştirilebilirdi (3.5) | Her satır önceki satırın SHA-256 özetini taşır, 8 MB'ta dönüş; `tools/verify_audit.py` bozulan satırı bulur | **Kapandı**; zincirin son özeti başka yerde saklanmazsa kaydın tamamını silen biri fark edilemez |
+| Kısa menü/başlık satırları model tarafından bozuluyordu; "voltaj" yazımı reddediliyordu | Kısa başlık satırları kılavuzdaki gibi gösterilir (`is_label`); sözlüğe "voltaj" eklendi | **Kapandı** (testli) |
+| `p294` yazımı (3.4) | Zaten `p0294`e normalleşiyordu; bu rapordaki iddia eskiydi | **Geçersizdi** |
+| Parça kaydı yalnızca sipariş numarasını karşılaştırıyordu | Serbest metin kayıtları ("2021 yapım, M4") karşılaştırılmadan **gösterilir** (`recorded`); aynı makinede birden çok parça (etiket + not) ve geçmiş; mühendis onay listesi tüm makineleri kapsar | **Kapandı** (testli) |
+| Vektörsüz modda konu dışı sorular rastgele sayfalarla cevaplanıyordu | BM25 modunda bölüm cevapları için `MIN_COVERAGE_BM25` (0,55); bir gerçek soru artık reddediliyor | **Kapandı**, bedeli yazılı (README) |
+| Bağımsız ölçüm yoktu (3.1) | Haas için 26 soruluk `eval/heldout_haas.jsonl` yazıldı (beklenen sayfalar elle) | **Kısmen**: yalnızca BM25 modunda koşuldu (%88,5 davranış doğruluğu); gerçek modelli koşu **yapılmadı** |
+| Çevrimdışılık yalnızca iddiaydı | Kaynakta 127.0.0.1 dışı adres olmadığını ve Streamlit telemetrisinin kapalı olduğunu denetleyen test; `/health` içinde `network_isolated` | **Kapandı** |
+| Arayüz otomatik test edilmiyordu | `tests/test_ui.py` (Streamlit AppTest: giriş, cevap, LOTO bileti) | **Kapandı** |
+| Yük altında davranış bilinmiyordu | `tools/load_test.py`; sahte model ile 20 eşzamanlı kullanıcı hatasız | **Kısmen**: gerçek modelli yük ölçülmedi |
+| README eksikti | Ekran görüntüleri, alternatif karşılaştırması, kaynaklı rakamlar, ölçek dürüstlüğü, yol haritası, `docs/DEMO.md` | **Kapandı**; ekip rolleri boş bırakıldı |
+
+Elle kapatılamayanlar (kod yazarak çözülmez): sahadan gerçek kullanıcı doğrulaması, Haas için gerçek modelli bağımsız koşu, aynı makinenin iki gerçek kılavuz baskısıyla deneme, yedek ekran kaydı, deponun herkese açık olduğunun ve commit geçmişinin düzenli olduğunun kontrolü.
 
 ## 1. Düzeltilen hatalar
 
@@ -25,17 +43,17 @@ Gradyan başlık, rol/ağ durumu çipleri, örnek soru düğmeleri, sonuç için
 ## 3. Açık bırakılanlar (öncelik sırasıyla)
 
 1. **Tek kılavuz, bağımsız sınav yok.** Altın set geliştirme sırasında şekillendi; cevap kalitesi ölçülmüyor (README'de zaten yazılı). En değerli iş: farklı bir kılavuzdan, geliştirmeye hiç sokulmamış 20–30 soru.
-2. **`loto_confirmed` istemciden geliyor.** Sunucu onayın gerçekten verildiğini doğrulayamaz; yalnızca denetim kaydına işler. Öneri: onay zamanı ve kullanıcıyı ayrı bir denetim olayı olarak yazmak, onay için kısa ömürlü sunucu belirteci kullanmak.
+2. ~~`loto_confirmed` istemciden geliyor.~~ **Kapandı (ikinci tur):** sunucu bileti ve denetim olayı (bkz. bölüm 0). Kalan sınır: bilet bellekte tutulur, API yeniden başlarsa teknisyen onayı yeniden verir.
 3. **LOTO anahtar kelimeleri tr/en/de ile sınırlı** ve fiil listesi. Fransızca/İspanyolca vb. çeviri sekmesi var ama kapı yok; kaynak uyarısı (`loto_required`) bu yüzden asıl güvence.
-4. **Kod kalıpları Siemens'e özel** (`F/A + 5 hane`, `p/r + 4 hane`). Başka üreticinin kılavuzu eklenince tablo satırı yolu çalışmaz, yalnızca bölüm yolu kalır. `p294` gibi eksik sıfırlı parametre yazımı normalleştirilmiyor (`f1018` ise ediliyor).
-5. **Denetim kaydı** döndürülmüyor (rotasyon yok) ve değiştirilmeye karşı korumasız; hash zinciri eklenebilir. `logs/*.jsonl` zaten git dışında.
+4. **Kod kalıpları Siemens'e özel** (`F/A + 5 hane`, `p/r + 4 hane`). Başka üreticinin kılavuzu eklenince tablo satırı yolu çalışmaz, yalnızca bölüm yolu kalır. (`p294` ve `f1018` gibi eksik sıfırlı yazımlar normalleştiriliyor.)
+5. ~~Denetim kaydı~~ **Kapandı (ikinci tur):** rotasyon + hash zinciri. Zincirin son özeti başka bir yerde saklanmazsa kaydın tamamını silmek fark edilmez.
 6. **Oturum tarayıcı yenilenince düşüyor** (Streamlit `session_state`); 8 saatlik sunucu oturumu var ama arayüz belirteci saklamıyor.
 7. **`users.json` ve kendinden imzalı TLS** (README'de belirtilen sınırlar): fiziksel erişimi olan değiştirebilir.
-8. Bölüm cevapları yavaş (her satır çevrilip geri çevrilerek doğrulanıyor, 1–2 dk). Arayüzde ilerleme gösterimi için API'nin akışa (SSE) geçmesi gerekir.
+8. ~~Bölüm cevapları yavaş~~ Kılavuz satırı hemen, Türkçesi satır satır akarak gelir; geri-çeviri kaldırıldı, kontroller kural tabanlı.
 
 ## 4. Alan taraması: ürünü "sahaya yakın" yapacak eksikler
 
-- **Yazdırılabilir / dışa aktarılabilir cevap.** Avrupa'da Makine Yönetmeliği (AB) 2023/1230, kullanım talimatlarının dijital sunulmasına izin veriyor ancak yazdırılabilir olmasını ve kullanıcının kolay anlayacağı dilde verilmesini bekliyor ([AB OSHA özeti](https://osha.europa.eu/en/legislation/directive/regulation-20231230eu-machinery); yönetmelik 20 Ocak 2027'den itibaren zorunlu: [AB Komisyonu](https://single-market-economy.ec.europa.eu/sectors/mechanical-engineering/machinery_da)). Cevabı kanıt sayfasıyla tek PDF'e döken bir "iş emrine ekle" düğmesi saha için doğal bir ek.
+- **Yazdırılabilir / dışa aktarılabilir cevap** (yapılmadı). Avrupa'da Makine Yönetmeliği (AB) 2023/1230, kullanım talimatlarının dijital sunulmasına izin veriyor ancak yazdırılabilir olmasını ve kullanıcının kolay anlayacağı dilde verilmesini bekliyor ([AB OSHA özeti](https://osha.europa.eu/en/legislation/directive/regulation-20231230eu-machinery); yönetmelik 20 Ocak 2027'den itibaren zorunlu: [AB Komisyonu](https://single-market-economy.ec.europa.eu/sectors/mechanical-engineering/machinery_da)). Cevabı kanıt sayfasıyla tek PDF'e döken bir "iş emrine ekle" düğmesi saha için doğal bir ek.
 - **LOTO belgeleme.** OSHA 1910.147(c)(6) enerji kontrol prosedürlerinin en az yılda bir denetlenmesini ister ([OSHA](https://www.osha.gov/etools/lockout-tagout/tutorial/periodic-inspection)). Uygulama, hangi LOTO onayının ne zaman verildiğini zaten kaydedebilir; bunu yıllık denetime kanıt olacak bir rapora dönüştürmek mümkün.
 - **Geri bildirim düğmesi** ("bu cevap yanlış/eksik"): hem gerçek eval verisi toplar hem de mühendis kuyruğunu besler.
 - **Çoklu kılavuz / ekipman seçici** (şu an tek `EQUIPMENT_ID` ortam değişkeni) ve kılavuz yükleme ekranı (mühendis rolü).

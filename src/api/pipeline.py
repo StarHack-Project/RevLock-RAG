@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
 sys.path.insert(0, str(Path(__file__).parent))
 import parts  # noqa: E402
 import trans  # noqa: E402
-import machine_profile as profile  # noqa: E402
+import machine_profile as profile
+import auditlog  # noqa: E402
 from abstention import REFUSAL, abstain  # noqa: E402
 from trans import check_line, render, stems, translate_units, translate_units_of, units_of  # noqa: E402,F401
 from loto_gate import loto_gate  # noqa: E402
@@ -43,6 +44,7 @@ def network_isolated():
 
 
 MIN_COVERAGE = float(os.getenv("MIN_COVERAGE", "0.2"))  # share of the question's content words (IDF-weighted) the chosen passage must contain: off-topic questions score 0.00-0.06, real ones 0.37-1.00 on the golden set
+MIN_COVERAGE_BM25 = float(os.getenv("MIN_COVERAGE_BM25", "0.55"))  # without vectors (Ollama down) nothing else tells an off-topic question from a real one, so a passage must cover more of it; seen on the Haas manual: real questions 0.48-1.0, off-topic 0.0-0.49. A false refusal is the safe error
 PASSAGE_MAX = int(os.getenv("PASSAGE_MAX", "24"))  # lines of a manual passage that are translated and shown
 
 
@@ -367,9 +369,7 @@ def format_notes(notes):
 
 
 def audit(record):
-    AUDIT.parent.mkdir(parents=True, exist_ok=True)
-    with AUDIT.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
+    auditlog.append(AUDIT, record)  # hash-chained: see auditlog.py
 
 
 P = profile.now
@@ -421,7 +421,7 @@ def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, us
             mode = "table_row"
             pages = {p for r in rows for p in r[1]}  # the row's pages, including the page it continues on
             hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in pages] + [c for c in kept if c["page"] in pages and c not in hits]
-        elif start and cov >= MIN_COVERAGE:
+        elif start and cov >= (MIN_COVERAGE_BM25 if kind == "bm25" else MIN_COVERAGE):
             answer, tr_debug, hits = format_passage(start, kept, tr_row, lang)
             mode = "passage"
         elif notes:

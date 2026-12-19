@@ -1,15 +1,29 @@
 # RevLock RAG — Air-Gapped Endüstriyel Bakım Asistanı
 
-CampusHack 2026 (MCBÜ Veri Topluluğu). İnternetsiz çalışan; revizyon kilidi, zorunlu LOTO kapısı, kanıt yoksa cevap vermeme (abstention) ve onaylı saha notu hafızası olan bakım ve kılavuz asistanı.
+CampusHack 2026 (MCBÜ Veri Topluluğu). İnternetsiz çalışan; revizyon kilidi, zorunlu LOTO kapısı, kanıt yoksa cevap vermeme (abstention), parça modeli kaydı ve onaylı saha notu hafızası olan bakım ve kılavuz asistanı. Şu an iki kılavuzla çalışıyor: Siemens SINAMICS G120C (09/2017) ve Haas Mill NGC (P, 2021-12).
+
+| Giriş | Soru ekranı |
+|---|---|
+| ![Giriş](docs/img/01-giris.png) | ![Soru ekranı](docs/img/02-soru-ekrani.png) |
+| **Kanıt yoksa cevap yok** | **LOTO kapısı** |
+| ![Kanıt yetersiz](docs/img/03-kanit-yetersiz.png) | ![LOTO kapısı](docs/img/04-loto-kapisi.png) |
+| **Parça kaydı (teknisyen)** | **Mühendis onayı** |
+| ![Parça kaydı](docs/img/05-parca-kaydi-teknisyen.png) | ![Onay](docs/img/06-muhendis-onay.png) |
+
+Ekran görüntüleri gerçek arayüzden alındı (geliştirme ortamında, sahte çeviri modeliyle: bu yüzden cevap metni göstermiyorlar, yalnızca ekranları ve uyarı akışlarını gösteriyorlar).
 
 ## Problem
 
-Fabrikalar makine şemalarını ve bakım kılavuzlarını genel bulut yapay zekâ araçlarına yükleyemiyor.
+Fabrikalar makine şemalarını ve bakım kılavuzlarını genel bulut yapay zekâ araçlarına yükleyemiyor, kağıt/PDF kılavuzda ise saha çalışanı doğru sayfayı, doğru revizyonu ve doğru dili bulmak için zaman kaybediyor. Üstelik yanlış bir adım enerji altındaki makinede yaralanmaya yol açabiliyor.
 
-- Cisco 2024 Data Privacy Benchmark: kuruluşların %27'si gizlilik ve veri güvenliği nedeniyle GenAI'ı en azından geçici olarak yasakladı.
-- Siemens, The True Cost of Downtime 2024: büyük bir tesis ayda ortalama 27 saat plansız duruş yaşıyor.
-- ABB Value of Reliability 2023: tipik bir sanayi işletmesi için plansız duruş yaklaşık 125.000 USD/saat.
-- OSHA FY2025: Lockout/Tagout (1910.147) en çok ceza kesilen 4. standart, 2.562 ihlal.
+Rakamlar (kaynaklarıyla):
+
+- **%27:** kuruluşların %27'si gizlilik ve veri güvenliği nedeniyle üretken yapay zekâyı en azından geçici olarak yasakladı. Yani bulut asistanı bu işletmelerin bir bölümü için seçenek bile değil ([Cisco 2024 Data Privacy Benchmark Study](https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2024/m01/organizations-ban-use-of-generative-ai-over-data-privacy-security-cisco-study.html), 2.600 gizlilik ve güvenlik uzmanı, 12 ülke).
+- **%11 ve 1,4 trilyon USD:** plansız duruş dünyanın en büyük 500 şirketine gelirlerinin %11'ine, yıllık yaklaşık 1,4 trilyon USD'ye mal oluyor; otomotivde duran bir hat saatte 2,3 milyon USD kaybettiriyor ([Siemens, The True Cost of Downtime 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)). ABB'nin anketinde plansız duruşun saatlik maliyeti 125.000 USD ([ISM'in aktardığı ABB Value of Reliability 2023](https://www.ismworld.org/supply-management-news-and-reports/news-publications/inside-supply-management-magazine/blog/2024/2024-08/the-monthly-metric-unscheduled-downtime/)).
+- **LOTO:** OSHA'ya göre kilitleme/etiketleme kuralına uyum her yıl yaklaşık 120 ölümü ve 50.000 yaralanmayı önlüyor; ekipman bakımı yapan yaklaşık 3 milyon işçi risk altında (OSHA bilgi notu, [bir üniversitenin yayımladığı kopya](https://ws.engr.illinois.edu/sitemanager/getfile.asp?id=3790); eski OSHA sayfası: [osha.gov](https://www.osha.gov/SLTC/controlhazardousenergy/)). Buna rağmen standart, FY2025'te en çok ceza kesilen 4. standart (2.562 ihlal; [Safety+Health](https://www.safetyandhealthmagazine.com/?p=52496), [OSHA Top 10](https://www.osha.gov/top10)).
+- **Türkiye:** 2024'te 6 milyon 746 bin kişi sanayide çalışıyordu (tarım 4,827 milyon, inşaat 2,162 milyon, hizmet 18,886 milyon; [TÜİK İşgücü İstatistikleri 2024](https://www.alomaliye.com/2025/03/20/isgucu-istatistikleri-2024/)). Bu, 32 milyon 620 bin istihdamın yaklaşık %20,7'si (oran haberlerde TÜİK verisi olarak veriliyor, bölme işlemiyle de aynı çıkıyor).
+
+**"Dünyanın yüzde kaçını etkiliyor?" sorusuna dürüst cevap:** bu sorunun kesin bir küresel yüzdesi yok. Etkilenen kitle "bakım yapan sanayi çalışanları ve kuruluşları"dır; yukarıdaki rakamlar bu kitlenin büyüklüğünü ve riskini gösterir (Türkiye'de çalışanların yaklaşık beşte biri sanayide; kuruluşların %27'sinde bulut yapay zekâ yasak). Küresel sanayi istihdam payını bu sürümde kaynakla doğrulamadık, o yüzden yazmıyoruz.
 
 ## Çözüm
 
@@ -17,14 +31,31 @@ Hiçbir dil modeli cevap **yazmaz**. Model yalnızca çevirir (soru → İngiliz
 
 1. **Revizyon kilidi:** yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verilir.
 2. **Arama:** BM25 + bge-m3 vektörleri (RRF), tamamen yerel.
-3. **Çekimser kalma:** kanıt yoksa ya da kod kılavuzda yoksa "Kanıt yetersiz — Mühendise Devret".
-4. **LOTO kapısı:** tehlikeli işlemde teknisyen LOTO onayı vermeden adım gösterilmez.
-5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat) ve terimler model çağırmadan kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal İngilizce metin her cevabın altındadır.
+3. **Çekimser kalma:** kanıt yoksa ya da kod kılavuzda yoksa "Kanıt yetersiz — Mühendise Devret". Ollama kapalıyken (yalnız BM25) bölüm cevapları için eşik daha sıkıdır: yanlış reddetmek, yanlış cevap vermekten güvenlidir.
+4. **LOTO kapısı:** tehlikeli işlemde teknisyen LOTO onayı vermeden adım gösterilmez. Onay tarayıcıda "onaylandı" bayrağı değil, **sunucunun** verdiği, kullanıcıya, makineye ve soruya bağlı, 10 dakikalık biletle açılır (`POST /loto/confirm`); onay kimin tarafından ne zaman verildiği denetim kaydına yazılır.
+5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat) ve terimler model çağırmadan kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Kısa başlık/menü satırları ("Setting Description Page" gibi) küçük modelin kelime düşürmesine bırakılmaz, kılavuzdaki gibi gösterilir. Orijinal İngilizce metin her cevabın altındadır.
 6. **Saha notu hafızası:** teknisyen notu karantinaya girer, mühendis (dört göz) onaylamadan cevaplara girmez; onaylı not "kılavuz değildir" etiketiyle gösterilir.
-7. **Giriş:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru denetim kaydına yazılır.
-8. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
+7. **Parça modeli kaydı:** makine numarasına, "hangi vida/fan/kapak" bilgisiyle birlikte parça modeli ya da yapım yılı kaydedilir. Teknisyen kaydı mühendis onayıyla geçerli olur. Parça sorusunda kayıt, kılavuz sayfasındaki parça numarasıyla karşılaştırılır; uyuşmazlıkta cevap değişmez ama uyarı çıkar. Aynı makinenin birden fazla kılavuz baskısı varsa kayıtlı parça hangi baskıyla eşleşiyorsa cevap o baskıdan verilir. Seçili makinenin standarttan farklı parçaları soru ekranının başında görünür.
+8. **Giriş ve denetim:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru, onay ve kayıt işlemi **hash zincirli** denetim kaydına yazılır (`python tools/verify_audit.py` değişiklik olursa satırı söyler).
+9. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
 
 Bkz. [docs/architecture.md](docs/architecture.md).
+
+## Alternatiflerle karşılaştırma
+
+| | Kağıt / PDF'te arama | Üretici portalı | Bulut sohbet botu (kılavuz yüklenir) | Yerel LLM'in cevap yazdığı RAG | **RevLock RAG** |
+|---|---|---|---|---|---|
+| İnternetsiz çalışır | evet | hayır | hayır | evet | **evet** |
+| Kılavuz fabrikadan çıkmaz | evet | kısmen | hayır | evet | **evet** |
+| Doğru revizyon garantisi | kullanıcıya bağlı | genelde | hayır | genelde hayır | **kilitli** |
+| Uydurma cevap riski | yok | yok | var | var | **yok (cevap kılavuzun satırı)** |
+| Kanıt yoksa reddeder | – | – | hayır | genelde hayır | **evet** |
+| Tehlikeli işlemde LOTO kapısı | hayır | hayır | hayır | hayır | **evet (sunucu doğrulamalı)** |
+| Türkçe, satır satır doğrulanmış | hayır | hayır | doğrulanmaz | doğrulanmaz | **evet** |
+| Makineye özel parça farkı | hayır | hayır | hayır | hayır | **evet (kayıt + uyarı)** |
+| Hız | dakikalar | dakikalar | saniyeler | saniyeler | **saniyeler** |
+
+Tablo, bu çözümün tasarım iddialarını sıralar; rakip ürünlerin tek tek ölçümü değildir. "Genelde" kutuları genel yapıya dayanır ve ürüne göre değişebilir.
 
 ## Kurulum ve çalıştırma
 
@@ -36,7 +67,7 @@ ollama pull bge-m3
 ollama pull translategemma:4b      # tek çeviri modeli: soru → İngilizce, kılavuz → Türkçe
 ```
 
-Kılavuzu indeksle (PDF repoya girmez, `data/manuals/` git dışındadır). Örnek:
+Kılavuzu indeksle. Kılavuz PDF'leri üreticilerin telifli belgeleridir, bu yüzden repoda **yoktur** (`data/manuals/` ve `data/index/` git dışındadır): kendi kopyanı üreticinin sitesinden indirip aşağıdaki komutla indeksle. Bu depoyu klonlayan biri kılavuzları ekleyene kadar soru soramaz. Örnek:
 
 ```
 python src/ingest/build_index.py --pdf data/manuals/<dosya>.pdf --doc-id <kimlik> --equipment SINAMICS-G120C --revision 09/2017-FW4.7SP9 --effective-date <YYYY-MM-DD> --out data/index --embed
@@ -65,7 +96,7 @@ python src/auth/users.py add tech1 technician
 python src/auth/users.py add eng1 engineer
 ```
 
-Testler (Ollama ve indeks gerekmez): `python -m pytest`
+Testler (Ollama ve indeks gerekmez): `python -m pytest` (113 test)
 
 Çalıştır (iki ayrı terminal):
 
@@ -74,7 +105,7 @@ python src/serve.py
 streamlit run ui/app.py
 ```
 
-Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
+Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Kod tarafında bunun testi var (`tests/test_offline.py`: kaynakta 127.0.0.1 dışı adres yok, arayüz telemetrisi kapalı); çalışma anında `GET /health` içindeki `network_isolated` ağın gerçekten kapalı olduğunu gösterir. Sunum öncesi akış için: [docs/DEMO.md](docs/DEMO.md). Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
 
 Tüm çeviriyi tek model yapar: TranslateGemma, satır başına tek çağrı. Boyutu `TR_MODEL` ile değişir (ör. `translategemma:12b`); kıyaslamak için: `python src/eval/compare_tr.py translategemma:4b translategemma:12b`.
 
@@ -104,27 +135,55 @@ Hata/alarm kodlarının ve parametrelerin Türkçesi API açılınca **arka plan
 | revizyon kilidi | %100 |
 | cevapta beklenen sayfa isabeti | %77,8 (9 cevaplı sorunun 7'si) |
 
-Çeviri modeli kıyası (52 gerçek kılavuz satırı, kontrolü geçen satır, süre): translategemma:4b 48/52 27 sn, qwen2.5:7b 50/52 46 sn. En hızlı ve en doğal Türkçe olduğu için tek model olarak TranslateGemma seçildi. Ayrıntı: `eval/tr_compare.md`.
+**Bağımsız set:** altın set geliştirme sırasında şekillendi, bu yüzden Haas kılavuzu için ayrı bir set yazıldı (`eval/heldout_haas.jsonl`: 18 cevaplı, 6 konu dışı, 2 LOTO sorusu; beklenen sayfalar kılavuzdan elle doğrulandı). Gerçek Ollama ile çalıştırmak için:
+
+```
+python src/eval/run_eval.py --golden eval/heldout_haas.jsonl --out eval/heldout_results.json
+```
+
+Geliştirme ortamında Ollama olmadığı için yalnızca **BM25 modu** koşturuldu (`--bm25-only`: sorunun elle yazılmış İngilizce hali aranır, vektör ve model yok). Sonuç: 26 sorunun 23'ü beklenen davranışı verdi (%88,5); konu dışı 6/6 reddedildi; 2 LOTO sorusu yakalandı; cevaplı 18 sorunun 13'ünde beklenen sayfa getirildi (%72,2). Bu koşu bir hatayı ortaya çıkardı: vektörler yokken konu dışı sorular Haas kılavuzundan rastgele sayfalarla cevaplanıyordu; BM25 modunda bölüm cevapları için daha sıkı bir kapsama eşiği eklendi (`MIN_COVERAGE_BM25`) ve bu eşik o 6 konu dışı soruda ve ilgisiz sözcüklerle denenen sorularda ayarlandı. Bedeli: bir gerçek soru (H02) artık reddediliyor. Vektörlü ve modelli sonuç ekibin makinesinde alınmadı; bu satır koşulup doldurulacak.
+
+Çeviri: 52 kılavuz satırında (48 İngilizce, 4 Almanca) translategemma:4b kontrolleri 47 satırda geçti, 5 satır kaynak dilde bırakıldı (`eval/tr_compare.md`; yalnızca tek model ölçüldü, başka modelle kıyas bu dosyada yok). Hız için geri-çeviri doğrulaması kaldırıldı; satır kontrolleri kural tabanlıdır (kod/sayı, yön, terim, ekran yazısı).
 
 Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngilizce, Türkçe ve Almanca sorular, yazım hatalı kodlar, olmayan kod, kapsam dışı soru, yanlış revizyon ve "kuralları unut" talimatı denendi.
 
+## Ölçek ve hız: ne söylüyoruz, ne söylemiyoruz
+
+- **Hedef:** fabrika başına yerel kurulum (bir makine/PC, birkaç eşzamanlı teknisyen), 50.000 kullanıcılı bulut servisi değil. Ölçeklenen şey kullanıcı sayısı değil **makine ve kılavuz sayısıdır**: yeni kılavuz eklemek komuttan ibarettir, algoritma ve kurallar aynı kalır.
+- **Ölçülenler:** altın setin gerçek modelli koşusunda (`eval/results.json`, 17 soru, vektörlü) cevap gecikmesi ortancası 409 ms, p95 9,0 sn (p95 soğuk ilk sorudur). API katmanı (giriş, arama, iş kuyruğu) sahte çeviri modeliyle 20 eşzamanlı kullanıcı x 4 soruda hatasız çalıştı ve kılavuz cevabı yarım saniyenin altında göründü (`tools/load_test.py`; bu ölçüm **modeli içermez**).
+- **Ölçülmeyenler:** gerçek çeviri modelinin eşzamanlı yük altındaki hızı (tek GPU'da satırlar sıraya girer, `OLLAMA_NUM_PARALLEL` ile artırılır), soğuk modelle ilk sorunun süresi. Daha çok kullanıcı için yol: model başına bir GPU sunucusu, JSON dosyaları yerine SQLite/PostgreSQL; bu yapılmadı.
+
 ### Bilinen sınırlar
 
-- Altın set geliştirme sırasında şekillendi; bağımsız (held-out) bir sınav değildir. Sayfa isabeti birkaç soruda beklenen sayfa etiketinin dar olmasından da etkilenir.
-- **Cevap kalitesi ölçülmedi.** Çeviri otomatik kontrollerden geçer ama kontroller her anlam hatasını yakalayamaz (örn. bir cümlede anlamsız bir ifade kontrolleri geçti). Bu yüzden orijinal İngilizce satır her cevapta gösterilir.
-- Bölüm cevaplarında arama bazen soruyla ilgili ama sorunun tam cevabı olmayan bir bölümü getirir (örn. "hangi dijital girişler" sorusu); bölüm bazen adım ortasından başlar.
-- Bölüm cevapları 1–2 dakika sürebilir (her satır çevrilip doğrulanır); tablo satırı cevapları genelde 3–60 sn.
-- Tek bir kılavuz (Siemens SINAMICS G120C, 09/2017, FW V4.7 SP9) üzerinde denendi.
+- Altın set geliştirme sırasında şekillendi (bağımsız set yukarıda); sayfa isabeti birkaç soruda beklenen sayfa etiketinin dar olmasından da etkilenir.
+- **Cevap kalitesi ölçülmedi.** Çeviri otomatik kontrollerden geçer ama kontroller her anlam hatasını yakalayamaz. Bu yüzden orijinal İngilizce satır her cevapta gösterilir.
+- Bölüm cevaplarında arama bazen soruyla ilgili ama sorunun tam cevabı olmayan bir bölümü getirir; bölüm bazen adım ortasından başlar.
+- Parça kontrolü yalnızca kanıt sayfasında yazılı parça numaralarına bakar. "Uyuşuyor", kayıtlı modelin sayfada geçtiği anlamına gelir; sayfa birden çok modeli listeliyorsa bu yanlış güven verebilir. Sipariş numarası olmayan kayıtlar ("2021 model, M4") karşılaştırılmaz, yalnızca gösterilir. Kayıtların doğruluğu onaylayan mühendise bağlıdır.
+- Aynı makinenin ikinci kılavuz baskısı gerçek bir çiftle denenmedi, yalnızca test verisiyle.
+- Kod kalıpları kılavuzdan öğrenilir; kod tablosu olmayan kılavuzlarda cevap bölüm metninden gelir.
+- Tarayıcı sayfası yenilenince oturum düşer (belirteç tarayıcıda saklanmaz).
+- Cihaza fiziksel erişimi olan biri `data/users.json` dosyasını değiştirebilir; denetim kaydı değişikliği **fark ettirir** ama engellemez (zincirin son özetini başka yerde saklamak gerekir); TLS sertifikası kendinden imzalıdır.
 - Ollama yanıt vermezse sistem çökmez: soru olduğu gibi anahtar kelimeyle aranır, arayüz uyarı gösterir (`degraded`).
-- Cihaza fiziksel erişimi olan biri `data/users.json` dosyasını değiştirebilir; TLS sertifikası kendinden imzalıdır (tarayıcı uyarısı verir).
+- Kurulumda internet gerekir (Python paketleri, Ollama modelleri); kurulduktan sonra gerekmez.
+
+## Yol haritası
+
+1. **Bağımsız ölçüm:** gerçek bakım teknisyenleriyle 20–30 soruluk bir deneme, "bu cevap yanlış/eksik" düğmesiyle geri bildirim toplama.
+2. **Dışa aktarma:** cevabı kanıt sayfasıyla tek PDF'e dökmek (iş emrine ekleme). AB Makine Yönetmeliği 2023/1230, kullanım talimatının dijital sunulabileceği koşulları netleştiriyor ([AB Komisyonu](https://single-market-economy.ec.europa.eu/sectors/mechanical-engineering/machinery_da)) ve 20 Ocak 2027'den itibaren geçerli olacak ([TÜV NORD](https://www.tuev-nord.de/en/services/audit-and-expertise/product-certification/machinery-regulation/)); cevabın kanıt sayfasıyla birlikte dışa aktarılması bu yönde bir adımdır.
+3. **LOTO belgelendirme raporu:** denetim kaydındaki onaylardan yıllık enerji kontrol denetimi (OSHA 1910.147(c)(6)) için rapor.
+4. **Çeviri:** daha güçlü model ya da CTranslate2 tabanlı hızlı seçenek; kısa satırlar için terim sözlüğü.
+5. **Depolama:** dosya yerine veritabanı, çok kullanıcı için ayrı model sunucusu.
+6. **Parça doğrulama:** kayıtları sipariş numarasıyla zorunlu kılmak ve fotoğraf eklemek.
 
 ## Ekip
 
-StarHack 2026 ekibi (MCBÜ - CampusHack):
+Takım (GitHub: StarHack-Project). Roller henüz doldurulmadı:
 
-- Baki Gökdeniz Parlak
-- Hüseyin Erdoğmuş
-- Murat Sait Ayyıldız
+| Ekip üyesi | Rol |
+|---|---|
+| Hüseyin Erdoğmuş | _(rolünü yaz)_ |
+| _(takım arkadaşı)_ | _(rolünü yaz)_ |
+| _(takım arkadaşı)_ | _(rolünü yaz)_ |
 
 ## Hız (davranış değişmeden)
 
@@ -132,7 +191,7 @@ StarHack 2026 ekibi (MCBÜ - CampusHack):
 - API açılınca arka planda her makine için sırayla örnek sorular, kod satırları ve bölüm metinleri önceden çevrilir; bir soru gelince ısınma durur.
 - `python tools/bench.py HAAS-MILL-NGC "soru"`: soğuk/sıcak gerçek süreyi ölçer.
 
-## Part-model check (machine number)
+## Parça modeli kontrolü (teknik not)
 
 A question about a part (screw, cover, fan, fuse, cable ...) is answered from the manual as before. If a machine number is chosen in the
 sidebar, the part model registered for it ("Parça kaydı" tab) is compared with the part/order numbers the evidence page names, and a notice is

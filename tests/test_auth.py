@@ -255,3 +255,34 @@ def test_parallel_wrong_guesses_can_not_slip_past_the_lockout():
     with ThreadPoolExecutor(20) as ex:
         res = list(ex.map(guess, range(20)))
     assert res.count("invalid") <= users.MAX_FAILS  # before: every in-flight guess got a full scrypt check
+
+
+def test_the_loto_gate_opens_only_for_a_server_issued_ticket(api, monkeypatch):
+    monkeypatch.setattr(__import__("pipeline"), "MIN_COVERAGE_BM25", 0.2)  # this one-chunk toy manual says nothing about "remove"
+    c, as_ = api
+    h = as_("tech1")
+    q = "F30001 motor cable remove"
+    body = {"query": q, "equipment_id": "EQ1"}
+    assert c.post("/ask", headers=h, json=body).json()["behavior"] == "loto_gate"
+    # the old client-side claim is ignored
+    assert c.post("/ask", headers=h, json={**body, "loto_confirmed": True}).json()["behavior"] == "loto_gate"
+    assert c.post("/ask", headers=h, json={**body, "loto_ticket": "forged"}).json()["behavior"] == "loto_gate"
+    t = c.post("/loto/confirm", headers=h, json=body).json()["ticket"]
+    assert c.post("/ask", headers=h, json={**body, "loto_ticket": t}).json()["behavior"] == "answer"
+    assert c.post("/ask", headers=as_("eng1"), json={**body, "loto_ticket": t}).json()["behavior"] == "loto_gate"  # not transferable between users
+    assert c.post("/ask", headers=h, json={**body, "query": "F30001 motor cable replace", "loto_ticket": t}).json()["behavior"] == "loto_gate"  # bound to the question
+    assert c.post("/loto/confirm", json=body).status_code == 401
+    assert c.post("/loto/confirm", headers=h, json={**body, "equipment_id": "NOPE"}).status_code == 400
+    log = [json.loads(x) for x in Path(__import__("pipeline").AUDIT).read_text(encoding="utf-8").splitlines()]
+    assert any(e["event"] == "loto_confirm" and e["user"] == "tech1" and e["equipment_id"] == "EQ1" for e in log)
+
+
+def test_the_engineer_sees_pending_part_records_of_every_machine(api):
+    c, as_ = api
+    for eq in ("EQ1", "EQ2"):
+        assert c.post("/units", headers=as_("tech1"), json={"equipment_id": eq, "unit_no": "13", "part": "screw", "model": "M4-2021"}).status_code in (200, 400)
+    ok = c.post("/units", headers=as_("tech1"), json={"equipment_id": "EQ1", "unit_no": "13", "part": "screw", "model": "M4-2021"})
+    assert ok.status_code == 200 and ok.json()["status"] == "pending_review"
+    rows = c.get("/units", headers=as_("eng1"), params={"status": "pending_review"}).json()
+    assert rows and all(r["status"] == "pending_review" for r in rows)
+    assert c.post(f"/units/{ok.json()['rec_id']}/review", headers=as_("tech1"), json={"decision": "approved"}).status_code == 403
