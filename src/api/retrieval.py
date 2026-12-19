@@ -10,7 +10,13 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 
 ID_RE = re.compile(r"\b(?:[FA]\d{5}|[pr]\d{4})\b", re.I)
-tok = re.compile(r"\w+").findall  # \w+ keeps F01018 / p0294 as single tokens (the default split would break them)
+_words = re.compile(r"\w+").findall  # \w+ keeps F01018 / p0294 as single tokens (the default split would break them)
+_SUFFIX = re.compile(r"(?<=\w{4})(?:ing|ed|s)$")
+
+
+def tok(text):
+    """Words with a light suffix cut, so 'powering' finds 'Power-On' and 'alarms' finds 'alarm'. Codes (with a digit) stay whole."""
+    return [w if any(ch.isdigit() for ch in w) else _SUFFIX.sub("", w) for w in _words(text)]
 
 
 def _rrf(*rankings, k=60):
