@@ -1,0 +1,5 @@
+[client]
+toolbarMode = "minimal"   # no Deploy button or developer menu for the technician
+
+[browser]
+gatherUsageStats = false  # the system runs offline: nothing is sent anywhere

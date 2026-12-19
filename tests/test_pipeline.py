@@ -266,3 +266,24 @@ def test_the_manual_language_reaches_the_row_translator():
         return text
     pipeline.run("F30002", "EQ", ret, loto_confirmed=True, tr_row=tr, audit_it=False, lang="de")
     assert langs and set(langs) == {"de"}
+
+
+def test_a_code_typed_without_its_letter_is_found_next_to_a_fault_word(monkeypatch, tmp_path):
+    out = ask("30002 hatası nedir?", fake(), monkeypatch, tmp_path)
+    assert out["behavior"] != "abstain" and "F30002" in out["answer"]
+    kept = [{"text": "F30002  overvoltage\np2000 reference"}]
+    assert pipeline.add_letter("30002 hatası", kept) == "F30002 hatası"
+    assert pipeline.add_letter("30002 nedir", kept) == "F30002 nedir"  # five digits with one match: unambiguous
+    assert pipeline.add_letter("2000 rpm", kept) == "2000 rpm"  # four digits need a fault word
+    assert pipeline.add_letter("99999 hatası", kept) == "99999 hatası"  # the manual has no such code: as typed
+
+
+def test_a_part_question_carries_a_part_notice_and_the_answer_is_unchanged(monkeypatch, tmp_path):
+    chunks = [table_chunk(TABLE + "Replace the fan 6SL3200-0AE17-5AB0 (four screws).\n")]
+    plain = run("fan nasıl değişir F30002", monkeypatch, tmp_path, chunks=chunks)
+    other = run("fan nasıl değişir F30002", monkeypatch, tmp_path, chunks=chunks, unit_parts={"fan": "ZZZ-9999"})
+    same = run("fan nasıl değişir F30002", monkeypatch, tmp_path, chunks=chunks, unit_parts={"fan": "6SL3200-0AE17-5AB0"})
+    assert [c["status"] for c in plain["part_check"]] == ["no_unit"] and [c["status"] for c in other["part_check"]] == ["mismatch"]
+    assert [c["status"] for c in same["part_check"]] == ["match"]
+    assert plain["answer"] == other["answer"] == same["answer"]  # the notice sits beside the answer, it never edits it
+    assert run("F30002 ne demek?", monkeypatch, tmp_path, chunks=chunks)["part_check"] == []

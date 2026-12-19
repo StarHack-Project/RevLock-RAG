@@ -18,7 +18,9 @@ import ollama
 import pipeline
 import retrieval
 import trans
+import parts
 import store
+import units
 import users
 import machine_profile
 import warm
@@ -53,6 +55,7 @@ class Ask(BaseModel):
     equipment_id: str
     revision: str | None = None
     loto_confirmed: bool = False
+    unit: str | None = Field(default=None, max_length=40)  # the machine number: its registered part models are checked against the answer
     defer: bool = False  # True: answer at once with the manual's own text, Turkish follows via GET /ask/{job}
 
 
@@ -66,6 +69,13 @@ class NewNote(BaseModel):  # the author comes from the session, never from the r
     revision: str
     summary: str = Field(min_length=3, max_length=2000)
     loto_steps: list[str] = Field(default=[], max_length=20)
+
+
+class NewUnitPart(BaseModel):  # the author comes from the session
+    equipment_id: str
+    unit_no: str = Field(min_length=2, max_length=40)
+    part: str
+    model: str = Field(min_length=2, max_length=60)
 
 
 class Review(BaseModel):  # the reviewer comes from the session, never from the request body
@@ -148,7 +158,8 @@ _JOB_TTL = 1800
 
 def _run(a, u, **kw):
     return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
-                        tr_row=ollama.translate_row, lang=manual_lang(a.equipment_id), prof=PROFILES.get(a.equipment_id), **kw)
+                        tr_row=ollama.translate_row, lang=manual_lang(a.equipment_id), prof=PROFILES.get(a.equipment_id),
+                        unit_parts=units.lookup(a.equipment_id, a.unit) if a.unit else None, **kw)
 
 
 def _finish(job, a, u):
@@ -221,6 +232,47 @@ def review(note_id: str, r: Review, u=Depends(engineer)):
         raise HTTPException(400, str(e))
     pipeline.audit({"event": "note_" + note["status"], "note_id": note_id, "reviewer_id": u["username"]})
     return note
+
+
+@app.get("/parts")
+def part_kinds(u=Depends(user)):
+    return {k: label for k, (label, _) in parts.PARTS.items()}
+
+
+@app.get("/units")
+def unit_list(equipment_id: str, status: str | None = None, u=Depends(user)):
+    """Machine numbers and their registered part models. A technician sees approved entries and his own."""
+    return [r for r in units.list_records(equipment_id, status) if u["role"] == "engineer" or r["status"] == "approved" or r["author_id"] == u["username"]]
+
+
+@app.get("/units/numbers")
+def unit_numbers(equipment_id: str, u=Depends(user)):
+    return units.unit_numbers(equipment_id)
+
+
+@app.post("/units")
+def unit_register(n: NewUnitPart, u=Depends(user)):
+    if n.part not in parts.PARTS:
+        raise HTTPException(400, "unknown part kind")
+    if n.equipment_id not in EQUIP and not any(c["equipment_id"] == n.equipment_id for c in base.chunks):
+        raise HTTPException(400, "unknown equipment")
+    try:
+        rec = units.submit(n.equipment_id, n.unit_no, n.part, n.model, u["username"], u["role"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    pipeline.audit({"event": "unit_part_" + rec["status"], "rec_id": rec["rec_id"], "equipment_id": rec["equipment_id"], "unit_no": rec["unit_no"],
+                    "part": rec["part"], "model": rec["model"], "author_id": u["username"]})
+    return rec
+
+
+@app.post("/units/{rec_id}/review")
+def unit_review(rec_id: str, r: Review, u=Depends(engineer)):
+    try:
+        rec = units.review(rec_id, u["username"], r.decision)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    pipeline.audit({"event": "unit_part_" + rec["status"], "rec_id": rec_id, "reviewer_id": u["username"]})
+    return rec
 
 
 @app.get("/page/{doc_id}/{page}")

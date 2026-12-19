@@ -39,7 +39,7 @@ def passage_starts(retriever, equipment_id, prof=None):
 
 
 def warm_all(retriever, equipment_id, tr_row, busy=lambda: False, stop=lambda: False, prefixes=(), idle=IDLE, log=print, lang="en",
-             prof=None, translate=None, questions=(), passages=True):
+             prof=None, translate=None, questions=(), passages=True, workers=None):
     prof = prof or machine_profile.DEFAULT
     codes, starts = codes_of(retriever, equipment_id, prefixes, prof), (passage_starts(retriever, equipment_id, prof) if passages and not prefixes else [])
     kept, _ = revision_lock(retriever.chunks, equipment_id)
@@ -79,7 +79,7 @@ def warm_all(retriever, equipment_id, tr_row, busy=lambda: False, stop=lambda: F
         with lock:
             progress["done"] += 1
             log(f"[{progress['done']}/{len(jobs)}] {equipment_id} {name} {time.time() - t:.0f}s (toplam {time.time() - t0:.0f}s)")
-    with ThreadPoolExecutor(max(1, WORKERS)) as ex:  # jobs start in list order: example questions first
+    with ThreadPoolExecutor(max(1, workers or WORKERS)) as ex:  # jobs start in list order: example questions first
         list(ex.map(one, jobs))
     progress["running"] = False
 
@@ -89,5 +89,6 @@ def start(retriever_fn, equipment_ids, tr_row, busy, log=print, lang_of=lambda e
     """Daemon thread: warms each equipment once after the API is up."""
     def work():
         for eq in equipment_ids:
-            warm_all(retriever_fn(), eq, tr_row, busy=busy, log=log, lang=lang_of(eq), prof=prof_of(eq), translate=translate_of(eq), questions=questions_of(eq))
+            warm_all(retriever_fn(), eq, tr_row, busy=busy, log=log, lang=lang_of(eq), prof=prof_of(eq), translate=translate_of(eq), questions=questions_of(eq),
+                     workers=1)  # inside the API: one item at a time, so a question never queues behind several in-flight items
     threading.Thread(target=work, daemon=True, name="warm-cache").start()

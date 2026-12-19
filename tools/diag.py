@@ -25,11 +25,11 @@ for k in ("cold", "warm"):
     first = []
     def go():
         t0 = time.time()
-        return ollama.translate_row("1. Increase the ramp-down time (p1121).", lang="en", partial=lambda s: first or first.append(round(time.time() - t0, 1)))
+        return ollama.translate_row("1. Increase the ramp-down time (p1121).", "en", partial=lambda s: first or first.append(round(time.time() - t0, 1)))
     t(f"çeviri ({k})", go)
     print(f"   ilk kelime: {first[0] if first else '-'} s")
 from concurrent.futures import ThreadPoolExecutor
-def one(i): return ollama.translate_row(f"1. Check the line voltage (p0210), test {i}.", lang="en")
+def one(i): return ollama.translate_row(f"1. Check the line voltage (p0210), test {i}.", "en")
 t0 = time.time()
 with ThreadPoolExecutor(4) as ex:
     list(ex.map(one, range(4)))

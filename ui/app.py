@@ -17,6 +17,7 @@ API = os.getenv("API_URL", ("https" if CERT.exists() else "http") + "://127.0.0.
 VERIFY = str(CERT) if API.startswith("https") and CERT.exists() else True  # kendi imzalı sertifikaya güven
 DEFAULT_EQ = os.getenv("EQUIPMENT_ID", "SINAMICS-G120C")  # which machine is preselected
 LATEST = "En güncel (otomatik)"
+NO_UNIT = "— seçilmedi —"
 PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"  # same text the API puts into a pending answer
 SS = st.session_state
 
@@ -115,6 +116,27 @@ def revisions():
     return [m["revision"] for m in meta(SS.token) if m["equipment_id"] == equipment()]
 
 
+def unit_numbers():
+    r = call("GET", "/units/numbers", params={"equipment_id": equipment()})
+    return body(r) if r.ok and isinstance(body(r), list) else []
+
+
+def chosen_unit():
+    u = SS.get("unit", NO_UNIT)
+    return None if u == NO_UNIT else u
+
+
+def show_part_check(res):
+    """The notice about the part model of this machine number, beside the answer (never inside it)."""
+    for c in res.get("part_check", []):
+        if c["status"] == "match":
+            st.markdown(chip("🔧 " + c["note"], "ok"), unsafe_allow_html=True)
+        elif c["status"] == "mismatch":
+            banner("warn", "⚠️ Parça modeli uyuşmuyor", c["note"])
+        else:
+            st.caption("🔧 " + c["note"])
+
+
 def examples():
     own = next((m["examples"] for m in meta(SS.token) if m["equipment_id"] == equipment() and m.get("examples")), None)
     return own or GENERIC_EXAMPLES
@@ -122,7 +144,7 @@ def examples():
 
 def switch_machine():
     """Another machine: the old answer and revision belong to the previous one."""
-    for k in ("res", "last", "rev_choice", "q", "live"):
+    for k in ("res", "last", "rev_choice", "q", "live", "unit"):
         SS.pop(k, None)
 
 
@@ -227,7 +249,7 @@ def ask_screen():
         SS.pop("res", None)  # the old answer goes at once, so the click visibly does something
         wait = st.empty()
         wait.markdown("<span style='opacity:.45'>▌</span>", unsafe_allow_html=True)
-        post_ask({"query": q, "equipment_id": equipment(), "revision": rev})
+        post_ask({"query": q, "equipment_id": equipment(), "revision": rev, "unit": chosen_unit()})
         wait.empty()
     res = SS.get("res")
     if not res:
@@ -241,11 +263,12 @@ def ask_screen():
         banner("warn", "⚠️ Kilitleme/Etiketleme (LOTO) gerekli", where)
         ok = st.checkbox("Enerjiyi kestim, LOTO adımlarını uyguladım ve doğruladım")
         if st.button("Cevabı göster", disabled=not ok, type="primary"):
-            post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True})
+            post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True, "unit": chosen_unit()})
             st.rerun()
     else:
         if res["loto_required"]:
             banner("ok", "✅ LOTO onaylandı", "Cevap aşağıda.")
+        show_part_check(res)
         with st.container(border=True):
             if res.get("translation") == "pending" and PENDING_TEXT in res["answer"]:
                 pending_answer()
@@ -315,7 +338,51 @@ def note_screen():
             st.write(n["summary"])
 
 
+UNIT_STATUS = STATUS
+
+
+def unit_screen():
+    st.subheader("Makine numarası ve parça modeli")
+    st.caption("Bir makinenin aksamında (vida, kapak, fan …) farklı bir parça takılıysa kılavuz cevabı o parça için geçerli olmayabilir. "
+               "Burada kaydettiğin model, parça sorularında kılavuzdaki modelle karşılaştırılır. Teknisyen kaydı mühendis onaylayınca geçerli olur.")
+    kinds = body(call("GET", "/parts")) if SS.get("token") else {}
+    kinds = kinds if isinstance(kinds, dict) else {}
+    with st.form("unitpart", clear_on_submit=True):
+        no = st.text_input("Makine numarası", max_chars=40, placeholder="Örn: HM-2043")
+        part = st.selectbox("Parça", list(kinds), format_func=lambda k: kinds.get(k, k))
+        model = st.text_input("Parça modeli / sipariş numarası", max_chars=60, placeholder="Örn: 6SL3200-0AE17-5AB0")
+        if st.form_submit_button("Kaydet", type="primary"):
+            r = call("POST", "/units", json={"equipment_id": equipment(), "unit_no": no, "part": part, "model": model})
+            if not r.ok:
+                st.error({"bad_unit_no": "Makine numarası harf, rakam, - . / karakterlerinden oluşmalı.", "bad_model": "Parça modeli 2–60 karakter olmalı."}.get(body(r).get("detail"), detail(r)))
+            else:
+                rec = body(r)
+                st.success("Kaydedildi." if rec["status"] == "approved" else f"Gönderildi: {rec['rec_id']} (mühendis onayı bekliyor)")
+    r = call("GET", "/units", params={"equipment_id": equipment()})
+    recs = body(r) if r.ok and isinstance(body(r), list) else []
+    if not recs:
+        st.info("Bu makine için henüz kayıt yok.")
+    for x in reversed(recs):
+        label, kind = UNIT_STATUS.get(x["status"], (x["status"], ""))
+        with st.container(border=True):
+            st.markdown(chip(label, kind) + chip(x["unit_no"], "info") + f" {kinds.get(x['part'], x['part'])}: **{x['model']}** · {x['author_id']}", unsafe_allow_html=True)
+
+
 def review_screen():
+    r = call("GET", "/units", params={"equipment_id": equipment(), "status": "pending_review"})
+    waiting = body(r) if r.ok and isinstance(body(r), list) else []
+    if waiting:
+        st.subheader("Bekleyen parça kayıtları")
+    for x in waiting:
+        with st.container(border=True):
+            st.markdown(chip("Onay bekliyor", "warn") + chip(x["unit_no"], "info") + f" {x['part']}: **{x['model']}** · yazar {x['author_id']} · `{x['rec_id']}`", unsafe_allow_html=True)
+            a, b = st.columns(2)
+            for col, label, dec in ((a, "✅ Onayla", "approved"), (b, "❌ Reddet", "rejected")):
+                if col.button(label, key=f"u{dec}{x['rec_id']}", use_container_width=True):
+                    r = call("POST", f"/units/{x['rec_id']}/review", json={"decision": dec})
+                    if r.ok:
+                        st.rerun()
+                    st.error({"self_review": "Kendi kaydını onaylayamazsın."}.get(body(r).get("detail"), detail(r)))
     st.subheader("Bekleyen notlar")
     r = call("GET", "/notes", params={"status": "pending_review"})
     pending = body(r) if r.ok and isinstance(body(r), list) else []
@@ -350,6 +417,8 @@ with st.sidebar:
                  help="Sorular yalnızca seçilen makinenin kılavuzundan cevaplanır.")
     st.selectbox("Kılavuz revizyonu", [LATEST] + revisions(), key="rev_choice",
                  help="Cevap yalnızca seçilen revizyondan verilir. Boş bırakırsan en güncel aktif revizyon kullanılır.")
+    st.selectbox("Makine no", [NO_UNIT] + unit_numbers(), key="unit", on_change=lambda: SS.pop("res", None),
+                 help="Parça sorularında (vida, kapak, fan …) kayıtlı parça modeli kılavuzdaki modelle karşılaştırılır. Kayıtlar 'Parça kaydı' sekmesinde.")
     st.divider()
     if st.button("Çıkış", use_container_width=True):
         call("POST", "/logout")
@@ -357,7 +426,7 @@ with st.sidebar:
         st.rerun()
 
 hero()
-tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu"] + (["✅ Not onayı"] if SS.role == "engineer" else [])
-for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, review_screen)):
+tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu", "🔧 Parça kaydı"] + (["✅ Onaylar"] if SS.role == "engineer" else [])
+for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, unit_screen, review_screen)):
     with t:
         fn()

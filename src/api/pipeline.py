@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
 sys.path.insert(0, str(Path(__file__).parent))
+import parts  # noqa: E402
 import trans  # noqa: E402
 import machine_profile as profile  # noqa: E402
 from abstention import REFUSAL, abstain  # noqa: E402
@@ -48,6 +49,24 @@ PASSAGE_MAX = int(os.getenv("PASSAGE_MAX", "24"))  # lines of a manual passage t
 def normalize_codes(q):
     """f1018 / F-1018 / f01018 -> F01018 (the machine's own spelling): a technician's typing must reach the same row as the manual's."""
     return profile.now().normalize(q)
+
+
+CODE_WORD = re.compile(r"hata|arıza|ariza|uyarı|uyari|alarm|fault|error|warning|fehler|störung|code|kod", re.I)
+
+
+def add_letter(q, kept):
+    """'30002 hatası' -> 'F30002 hatası': a technician often leaves the letter off. A number of 4 digits only next to a fault word, and only when the manual
+    has exactly one code with those digits; if it has several (or none) the question is left as typed."""
+    word = bool(CODE_WORD.search(q))
+    texts = "\n".join(c["text"] for c in kept)
+
+    def fix(m):
+        d = m.group(1)
+        if not word and len(d) < 5:  # a short number is a code only next to a fault word ("2000 rpm" is not)
+            return d
+        found = {L + d for c, n in P().shapes if n == len(d) for L in c if re.search(rf"\b{L}{d}\b", texts)}
+        return next(iter(found)) if len(found) == 1 else d
+    return re.sub(r"(?<![\w.,/-])(\d{4,6})(?![\w.,%/])", fix, q)
 
 
 def following(pool, c):
@@ -332,29 +351,29 @@ def audit(record):
 P = profile.now
 
 
-def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, quick=False, audit_it=True, lang="en", prof=None):
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, quick=False, audit_it=True, lang="en", prof=None, unit_parts=None):
     """prof: the machine's profile (code shapes, page footer, calibrated threshold); None = the first manual's."""
     token = profile.CURRENT.set(prof or profile.DEFAULT)
     try:
-        return _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang)
+        return _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang, unit_parts)
     finally:
         profile.CURRENT.reset(token)
 
 
-def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang):
+def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang, unit_parts=None):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
     if quick:  # the same run without the slow part: no model translates the answer; the caller starts the complete run afterwards
         tr_row = PENDING
-    query = normalize_codes(query)
+    kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
+    query = add_letter(normalize_codes(query), kept)
     degraded = False
     try:
         search_q = translate(query) if translate else query
     except Exception:  # local model down or timed out: search with the question as typed (codes still match), the guardrails are unaffected
         search_q, degraded = query, True
     search_q += "".join(" " + i for i in P().ids.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
-    kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
     hits, top, kind = retriever.search(search_q, kept, id_re=P().ids)
     degraded = degraded or (retriever.vecs is not None and kind == "bm25" and bool(kept))  # the vector side failed inside search()
     ab, why = abstain(query, hits, top, (float(MIN_COSINE_ENV) if MIN_COSINE_ENV else P().min_cosine) if kind == "cosine" else MIN_SCORE[kind], id_re=P().ids)
@@ -394,6 +413,7 @@ def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, us
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "degraded": degraded, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
+    out["part_check"] = [] if ab else parts.check(query, "\n".join(c["text"] for c in hits if c["source_type"] == "manual"), unit_parts)  # a notice beside the answer, never a change to it
     out["translation"] = "pending" if quick and mode in ("table_row", "passage") else "done"
     if out["translation"] == "done" and audit_it:  # a pending answer is audited by the complete run that follows it
         audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,

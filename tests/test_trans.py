@@ -35,7 +35,8 @@ def test_a_dotted_capital_i_does_not_break_the_glossary():
 
 
 SRC = "Check the line voltage.\n\n1. Switch off the inverter.\n2. Wait 5 min.\nOverview of the manuals (Page 459)"
-DICT = {"Check the line voltage.": "Şebeke gerilimini kontrol edin.", "Switch off the inverter.": "İnvertörü kapatın.", "Wait 5 min.": "5 dk bekleyin.",
+DICT = {"Check the mains voltage.": "Şebeke gerilimini kontrol edin.",  # the model is sent "mains" for the manual's "line"
+        "Switch off the inverter.": "İnvertörü kapatın.", "Wait 5 min.": "5 dk bekleyin.",
         "Overview of the manuals (Page 459)": "Kılavuzlara genel bakış (Sayfa 459)"}
 
 
@@ -146,3 +147,15 @@ def test_lines_done_before_the_model_went_down_keep_their_screen_labels():
     finally:
         trans.PAR = old
     assert out[0] == '"OK" düğmesine basın.' and fails[0]["line"] == "(tüm istek)"
+
+
+def test_the_model_reads_mains_where_the_manual_says_line_and_the_check_judges_the_manual():
+    sent = []
+
+    def tr(text, lang="en"):
+        sent.append(text)
+        return "1. Şebeke gerilimini kontrol edin (p0210)."
+    out, fails = trans.translate_units(["Check the line voltage (p0210)."], tr)
+    assert sent == ["1. Check the mains voltage (p0210)."] and out == ["Şebeke gerilimini kontrol edin (p0210)."] and not fails
+    out, fails = trans.translate_units(["Check the line voltage (p0210)."], lambda text, lang="en": "1. Çizgi voltajını kontrol edin (p0210).")
+    assert out == [None] and "şebeke gerilimi" in fails[0]["why"]  # the glossary check still sees the manual's 'line voltage'

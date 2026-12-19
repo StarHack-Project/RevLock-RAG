@@ -88,7 +88,7 @@ setx OLLAMA_FLASH_ATTENTION 1
 setx OLLAMA_KV_CACHE_TYPE q8_0
 ```
 
-ardından Ollama'yı yeniden başlat. Cevap artık iki aşamalı gelir: kılavuzun kendi satırı/bölümü hemen, doğrulanmış Türkçe çeviri arkadan (`POST /ask` + `defer`, sonuç `GET /ask/{job}`). bge-m3 vektörleri CPU'da çalışır (`EMBED_CPU=0` ile GPU'ya alınır), böylece GPU'daki çeviri modelleri yer değiştirmez.
+ardından Ollama'yı yeniden başlat. Cevap artık iki aşamalı gelir: kılavuzun kendi satırı/bölümü hemen, doğrulanmış Türkçe çeviri arkadan (`POST /ask` + `defer`, sonuç `GET /ask/{job}`). bge-m3 vektörleri GPU'da, tek çeviri modelinin yanında çalışır (`EMBED_CPU=1` ile CPU'ya alınır).
 
 Hata/alarm kodlarının ve parametrelerin Türkçesi API açılınca **arka planda kendiliğinden** hazırlanır (`src/api/warm.py`): sistem 30 sn boyunca soru almıyorken sıradaki kodu çevirir, soru gelince durur. İlerleme `GET /health` içinde (`warm.done / warm.total`). Kapatmak için `WARM_CACHE=0`. Elle çalıştırmak ya da yalnız belirli kodlar için: `python tools/warm_cache.py F300 A079`. Durdurulup yeniden başlatılabilir; biten satırlar önbellekten gelir.
 
@@ -131,3 +131,11 @@ StarHack 2026 ekibi (MCBÜ - CampusHack):
 - `tools/start_ollama.bat`: Ollama'yı paralel istek, modellerin bellekte kalması ve flash attention ile başlatır (önce tepsideki Ollama'yı kapat).
 - API açılınca arka planda her makine için sırayla örnek sorular, kod satırları ve bölüm metinleri önceden çevrilir; bir soru gelince ısınma durur.
 - `python tools/bench.py HAAS-MILL-NGC "soru"`: soğuk/sıcak gerçek süreyi ölçer.
+
+## Part-model check (machine number)
+
+A question about a part (screw, cover, fan, fuse, cable ...) is answered from the manual as before. If a machine number is chosen in the
+sidebar, the part model registered for it ("Parça kaydı" tab) is compared with the part/order numbers the evidence page names, and a notice is
+shown beside the answer: match, mismatch, not registered, or not comparable. The answer itself never changes. A technician's entry becomes valid
+when an engineer approves it (an engineer's own entry is valid at once); every entry and review is written to the audit log.
+`data/quarantine/units.json` holds the records (`UNITS_FILE` overrides). Code: `src/api/parts.py`, `src/quarantine/units.py`.

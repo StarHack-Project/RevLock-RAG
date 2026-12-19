@@ -85,6 +85,17 @@ GLOSSARY = [(re.compile(p_, re.I), re.compile(t_, re.I), name) for p_, t_, name 
     (r"identif", r"belirle|tanımla|tanıma|tanıt|tanı", "belirleyin / tanımlayın"),
     (r"switch (on|off)", r"aç|kapat|devreye|çalıştır|durdur|besleme|enerji", "açın / kapatın"),
     (r"\bselect\b", r"seç", "seçin"), (r"\bcheck\b", r"kontrol|denetle|incele|doğrula|bak", "kontrol edin")]]
+# manual words the translator reads the wrong way ("line voltage" became "çizgi voltajı"): the model gets the unambiguous English word,
+# the check still judges the manual's own line
+CLEAR = [(re.compile(r"\bline (voltage|phase|supply|side|frequency|filter|reactor)", re.I), r"mains \1")]
+
+
+def clarify(line):
+    for rx, rep in CLEAR:
+        line = rx.sub(rep, line)
+    return line
+
+
 # safety signal words are never left to the model
 SIGNAL = {"WARNING": "UYARI", "DANGER": "TEHLİKE", "CAUTION": "DİKKAT", "NOTICE": "DİKKAT (maddi hasar)", "NOTE": "NOT", "NOTES": "NOTLAR"}
 
@@ -253,14 +264,14 @@ def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
             if draft:
                 draft(i, unmask(t, masked[i][1]))
         try:
-            raw, e = tr(numbered([src[i]]), lang=lang, **({"partial": seen} if draft else {})), None
+            raw, e = tr(numbered([clarify(src[i]) if lang == "en" else src[i]]), lang=lang, **({"partial": seen} if draft else {})), None
         except Exception as ex:
             raw, e = "", f"model hatası: {type(ex).__name__}"
         if LOG_LINES:  # the API console shows where the time goes (model queue, first word, whole line)
             print(f"[çeviri] satır {i + 1}/{len(units)}: " + (f"ilk kelime {first[0]:.1f}s, " if first else "") + f"bitti {time.time() - t0:.1f}s"
                   + (f" HATA {e}" if e else "" if first else " (önbellekten/akışsız)"), flush=True)
         if e:
-            if "ConnectionError" in e:  # the service is not there at all: the other lines would only wait for it too
+            if "ConnectionError" in e or "Timeout" in e:  # no service, or no word for the whole timeout: the other lines would only wait just as long
                 dead.set()
                 return None, None, e
             if on_line:

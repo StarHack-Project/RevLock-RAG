@@ -1,0 +1,56 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[1]
+for sub in ("quarantine", "api", "guardrails"):
+    sys.path.insert(0, str(ROOT / "src" / sub))
+import parts  # noqa: E402
+import units  # noqa: E402
+
+EVIDENCE = "Fan replacement\nFan unit 6SL3200-0AE17-5AB0 is fixed with four screws."
+
+
+@pytest.fixture(autouse=True)
+def file(tmp_path, monkeypatch):
+    monkeypatch.setattr(units, "PATH", tmp_path / "units.json")
+
+
+def one(q, unit_parts, ev=EVIDENCE):
+    return parts.check(q, ev, unit_parts)
+
+
+def test_only_part_questions_are_checked():
+    assert one("F30002 ne demek?", {}) == [] and one("fan nasıl değiştirilir?", {})[0]["part"] == "Fan"
+    assert {c["part"] for c in one("kapak vidası nasıl sökülür?", None)} == {"Vida / cıvata", "Kapak / kasa"}
+
+
+def test_the_registered_model_is_compared_with_the_models_the_page_names():
+    assert one("fan değişimi", {"fan": "6SL3200-0AE17-5AB0"})[0]["status"] == "match"
+    assert one("fan değişimi", {"fan": "6sl3200 0ae17 5ab0"})[0]["status"] == "match"  # spacing and case do not matter
+    assert one("fan değişimi", {"fan": "6SL3200-9ZZ99-1XX1"})[0]["status"] == "mismatch"
+    assert one("fan değişimi", {"fan": "ABC-12345"}, "Fan replacement, no part number here")[0]["status"] == "unverifiable"
+    assert one("fan değişimi", {"screw": "M4"})[0]["status"] == "unregistered"
+    assert one("fan değişimi", None)[0]["status"] == "no_unit"
+
+
+def test_a_technician_entry_waits_for_an_engineer_and_the_newest_approved_entry_wins():
+    t = units.submit("EQ1", "m-001", "fan", "OLD-1234", "tech1", "technician")
+    assert t["status"] == "pending_review" and units.lookup("EQ1", "M-001") == {}  # pending entries are never used
+    with pytest.raises(ValueError, match="self_review"):
+        units.review(t["rec_id"], "tech1", "approved")
+    units.review(t["rec_id"], "eng1", "approved")
+    assert units.lookup("EQ1", " m-001 ") == {"fan": "OLD-1234"}
+    e = units.submit("EQ1", "M-001", "fan", "NEW-5678", "eng1", "engineer")
+    assert e["status"] == "approved" and units.lookup("EQ1", "M-001") == {"fan": "NEW-5678"}
+    assert units.lookup("EQ2", "M-001") == {} and units.unit_numbers("EQ1") == ["M-001"]
+    with pytest.raises(ValueError, match="already_reviewed"):
+        units.review(t["rec_id"], "eng2", "rejected")
+
+
+def test_bad_input_is_refused():
+    for args in (("EQ1", "!", "fan", "MODEL-1", "tech1", "technician"), ("EQ1", "M-1", "fan", "x", "tech1", "technician")):
+        with pytest.raises(ValueError):
+            units.submit(*args)
+    assert units.lookup("EQ1", "!!") == {}
