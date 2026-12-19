@@ -198,3 +198,24 @@ def test_translate_needs_a_login_and_a_sensible_text(api):
     assert c.post("/translate", json={"text": "x" * 6001}, headers=as_("tech1")).status_code == 400
     r = c.post("/translate", json={"text": "Check the line voltage before you switch on the inverter."}, headers=as_("tech1"))
     assert r.status_code == 200 and r.json()["lang"] == "en" and "çevrilemedi" in r.json()["turkish"]  # the stub model returns the English unchanged: refused, shown marked
+
+
+def test_meta_lists_manual_revisions_and_inputs_are_bounded(api):
+    c, as_ = api
+    assert c.get("/meta").status_code == 401
+    assert c.get("/meta", headers=as_("tech1")).json() == [{"equipment_id": "EQ1", "revision": "R1", "effective_date": "2017-09-01"}]
+    h = as_("tech1")
+    assert c.post("/ask", headers=h, json={"query": "x" * 1001, "equipment_id": "EQ1"}).status_code == 422
+    assert c.post("/ask", headers=h, json={"query": "", "equipment_id": "EQ1"}).status_code == 422
+    assert c.post("/notes", headers=h, json={"equipment_id": "EQ1", "revision": "R1", "summary": "x" * 2001}).status_code == 422
+
+
+def test_parallel_note_submissions_are_not_lost(api):
+    from concurrent.futures import ThreadPoolExecutor
+    c, as_ = api
+    h = as_("tech1")
+    body = {"equipment_id": "EQ1", "revision": "R1", "summary": "F30001: kablo sıkıldı"}
+    with ThreadPoolExecutor(8) as ex:
+        codes = list(ex.map(lambda _: c.post("/notes", headers=h, json=body).status_code, range(24)))
+    assert set(codes) == {200}
+    assert len(c.get("/notes", headers=h).json()) == 24  # without the store lock, concurrent read-modify-write drops notes

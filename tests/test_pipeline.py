@@ -267,3 +267,18 @@ def test_a_typed_code_reaches_the_manuals_spelling():
     assert pipeline.normalize_codes("f1018 error, what do I do") == "F01018 error, what do I do"
     assert pipeline.normalize_codes("F-1018 hatası, a 2000 rpm, p1018") == "F01018 hatası, a 2000 rpm, p1018"
     assert pipeline.normalize_codes("alarm A7991") == "alarm A07991"
+
+
+def test_model_outage_degrades_to_keyword_search_instead_of_crashing():
+    import numpy as np
+    import retrieval
+
+    chunk = {"text": "F30002 DC link overvoltage\n● Increase the ramp-down time.", "doc_id": "D", "equipment_id": "EQ", "revision": "R", "effective_date": "2017-09-01",
+             "status": "active", "source_type": "manual", "page": 7, "error_codes": ["F30002"], "loto_required": False}
+
+    def down(*a, **k):
+        raise ConnectionError("ollama is down")
+
+    ret = retrieval.Retriever([chunk], np.ones((1, 4), dtype="float32"), down)
+    out = pipeline.run("What does F30002 mean?", "EQ", ret, translate=down)
+    assert out["behavior"] == "answer" and out["degraded"] is True and out["score_kind"] == "bm25"

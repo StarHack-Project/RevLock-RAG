@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 for _sub in ("quarantine", "auth"):
     sys.path.insert(0, str(Path(__file__).parents[1] / _sub))
@@ -32,7 +32,7 @@ def current():
 
 
 class Ask(BaseModel):
-    query: str
+    query: str = Field(min_length=1, max_length=1000)
     equipment_id: str
     revision: str | None = None
     loto_confirmed: bool = False
@@ -46,8 +46,8 @@ class Login(BaseModel):
 class NewNote(BaseModel):  # the author comes from the session, never from the request body
     equipment_id: str
     revision: str
-    summary: str
-    loto_steps: list[str] = []
+    summary: str = Field(min_length=3, max_length=2000)
+    loto_steps: list[str] = Field(default=[], max_length=20)
 
 
 class Review(BaseModel):  # the reviewer comes from the session, never from the request body
@@ -93,6 +93,17 @@ def me(u=Depends(user)):
 @app.get("/health")
 def health():
     return {"chunks": len(current().chunks), "vectors": base.vecs is not None, "network_isolated": pipeline.network_isolated()}
+
+
+@app.get("/meta")
+def meta(u=Depends(user)):
+    """Equipment and manual revisions the index holds, newest first: the UI offers these instead of a free text box."""
+    seen = {}
+    for c in base.chunks:
+        if c["source_type"] == "manual" and c["status"] == "active":
+            seen[(c["equipment_id"], c["revision"])] = c["effective_date"]
+    rows = [{"equipment_id": e, "revision": r, "effective_date": d} for (e, r), d in seen.items()]
+    return sorted(rows, key=lambda x: x["effective_date"], reverse=True)
 
 
 @app.post("/ask")

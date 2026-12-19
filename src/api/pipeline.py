@@ -313,10 +313,15 @@ def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, tra
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
     query = normalize_codes(query)
-    search_q = translate(query) if translate else query
+    degraded = False
+    try:
+        search_q = translate(query) if translate else query
+    except Exception:  # local model down or timed out: search with the question as typed (codes still match), the guardrails are unaffected
+        search_q, degraded = query, True
     search_q += "".join(" " + i for i in ID_RE.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
     kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
     hits, top, kind = retriever.search(search_q, kept)
+    degraded = degraded or (retriever.vecs is not None and kind == "bm25" and bool(kept))  # the vector side failed inside search()
     ab, why = abstain(query, hits, top, MIN_SCORE[kind])
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
     answer, mode, tr_debug = None, None, []
@@ -352,7 +357,7 @@ def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, tra
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
            "answer_mode": mode, "tr_debug": tr_debug, "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
-           "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
+           "search_query": search_q, "degraded": degraded, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
     audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
            **{k: v for k, v in out.items() if k != "answer"}})

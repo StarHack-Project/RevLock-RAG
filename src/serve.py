@@ -27,5 +27,8 @@ if __name__ == "__main__":
     if err := check_bind(host, tls):
         sys.exit(err)
     os.chdir(ROOT)
+    index = Path(os.getenv("INDEX_DIR", "data/index"))
+    if not (index / "chunks.jsonl").exists():
+        sys.exit(f"İndeks yok: {index / 'chunks.jsonl'}. Önce kılavuzu indeksle (README → 'Kılavuzu indeksle').")
     uvicorn.run("main:app", app_dir=str(ROOT / "src" / "api"), host=host, port=port,
                 ssl_certfile=str(TLS / "cert.pem") if tls else None, ssl_keyfile=str(TLS / "key.pem") if tls else None)

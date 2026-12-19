@@ -2,7 +2,7 @@
 import re
 
 # shortcut: action verbs only (nouns like 'gerilim' appear in plain fault names), extend per site.
-RISKY_QUERY = re.compile(r"sök|değiştir|dokun|temas|replace|disconnect|remove|touch", re.I)
+RISKY_QUERY = re.compile(r"sök|değiştir|dokun|temas|replace|disconnect|remove|touch|austausch|ersetz|ausbau|ausbauen|berühr|entfern|abklemm|trenn", re.I)  # tr / en / de (the probe set asks in German too)
 
 
 def loto_gate(query, chunks):

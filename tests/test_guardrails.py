@@ -48,3 +48,11 @@ def test_answer_when_code_present():
 
 def test_code_in_evidence_beats_low_score():
     assert abstain("F01018 nedir?", [ch("F01018 power-up aborted")], 0.1, 0.5) == (False, "ok")
+
+
+def test_loto_gate_also_catches_german_risky_verbs():
+    from loto_gate import loto_gate
+    chunk = {"page": 1, "loto_required": False}
+    for q in ("Wie kann ich den Umrichter austauschen?", "Klemmen berühren nach dem Abschalten?", "Motor abklemmen"):
+        assert loto_gate(q, [chunk])["required"], q
+    assert not loto_gate("Was bedeutet der Fehler F30001?", [chunk])["required"]

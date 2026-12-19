@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import re
+import threading
 import uuid
 from pathlib import Path
 
@@ -14,6 +15,7 @@ CHUNK_SCHEMA = json.loads((ROOT / "schemas" / "chunk_metadata.json").read_text(e
 PATH = Path(os.getenv("NOTES_FILE", ROOT / "data" / "quarantine" / "notes.json"))
 CODE_RE = re.compile(r"\b[FA]\d{5}\b")
 # shortcut: keyword list for "this note describes work on live equipment", extend per site.
+_lock = threading.RLock()  # sync endpoints run in a thread pool: read-modify-write of the notes file must not interleave
 NEEDS_LOTO = re.compile(r"sök|değiştir|dokun|temas|gerilim|terminal|replace|disconnect|remove|touch|voltage|de-?energi", re.I)
 
 
@@ -23,7 +25,9 @@ def _load():
 
 def _save(notes):
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    PATH.write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp = PATH.with_suffix(".tmp")  # write, then replace: a crash can not leave a half-written notes file
+    tmp.write_text(json.dumps(notes, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, PATH)
 
 
 def _now():
@@ -35,7 +39,8 @@ def submit(equipment_id, revision, author_id, author_role, summary, loto_steps=(
             "author_role": author_role, "summary": summary.strip(), "loto_steps": [s.strip() for s in loto_steps if s.strip()],
             "status": "pending_review", "reviewer_id": None, "reviewed_at": None}
     jsonschema.validate(note, NOTE_SCHEMA)
-    _save(_load() + [note])
+    with _lock:
+        _save(_load() + [note])
     return note
 
 
@@ -45,6 +50,11 @@ def list_notes(status=None):
 
 def review(note_id, reviewer_id, decision):
     """decision: "approved" | "rejected". Raises ValueError with a short reason code when the rule is broken."""
+    with _lock:
+        return _review(note_id, reviewer_id, decision)
+
+
+def _review(note_id, reviewer_id, decision):
     notes = _load()
     note = next((n for n in notes if n["note_id"] == note_id), None)
     if note is None:

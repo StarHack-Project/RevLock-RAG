@@ -146,15 +146,19 @@ def login(username, password):
         if count >= MAX_FAILS:
             raise PermissionError("locked")
         u = _users().get(username)
-        salt = bytes.fromhex(u["salt"]) if u else bytes(16)  # hash anyway: unknown users must not answer faster
-        ok = hmac.compare_digest(_hash(password, salt), u["hash"] if u else "0" * 64) and u is not None
+    salt = bytes.fromhex(u["salt"]) if u else bytes(16)  # hash anyway: unknown users must not answer faster
+    # scrypt runs OUTSIDE the lock: inside it, every logged-in request (whoami) would wait for each login attempt
+    ok = hmac.compare_digest(_hash(password, salt), u["hash"] if u else "0" * 64) and u is not None
+    with _lock:
+        st = _state()
         if not ok:
-            st["fails"][username] = [count + 1, now]
+            c, last = st["fails"].get(username, [0, 0.0])
+            st["fails"][username] = [(c if now - last < LOCK_SECONDS else 0) + 1, time.time()]
             _save_state(st)
             raise PermissionError("invalid")
         st["fails"].pop(username, None)
         token = secrets.token_urlsafe(32)
-        st["sessions"][_token_hash(token)] = {"username": username, "exp": now + SESSION_TTL}
+        st["sessions"][_token_hash(token)] = {"username": username, "exp": time.time() + SESSION_TTL}
         _save_state(st)
         return token
 

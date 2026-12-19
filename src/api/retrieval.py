@@ -46,11 +46,15 @@ class Retriever:
         exact = [i for i in sorted(idx, key=lambda i: -bm[i]) if any(x in self.chunks[i]["text"].lower() for x in ids)]
         lists, top, kind = [exact, bm_rank[:50]], float(bm[bm_rank[0]]) if bm_rank else 0.0, "bm25"
         if self.vecs is not None:
-            q = np.asarray(self.embed_fn(query), dtype="float32")
-            cos = self.vecs @ (q / np.linalg.norm(q))
-            dense = sorted(idx, key=lambda i: -cos[i])
-            lists.append(dense[:50])
-            top, kind = float(cos[dense[0]]), "cosine"
+            try:
+                q = np.asarray(self.embed_fn(query), dtype="float32")
+            except Exception:  # embedding service down: keyword search only (kind stays "bm25", whose threshold abstains more readily)
+                q = None
+            if q is not None:
+                cos = self.vecs @ (q / np.linalg.norm(q))
+                dense = sorted(idx, key=lambda i: -cos[i])
+                lists.append(dense[:50])
+                top, kind = float(cos[dense[0]]), "cosine"
         return [self.chunks[i] for i in _rrf(*lists)[:k]], top, kind
 
 
