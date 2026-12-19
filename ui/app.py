@@ -97,6 +97,30 @@ def detail(r, default="Beklenmeyen hata"):
     return d if isinstance(d, str) else default
 
 
+COOKIE = "rl_session"  # F5 opens a new Streamlit session; this browser cookie carries the API token across it
+
+
+def cookie_js(token):
+    """Sets (or, with an empty token, clears) the session cookie from a zero-height iframe. Same origin as the app, SameSite=Strict, as long as the API session (8 h)."""
+    age = 8 * 3600 if token else 0
+    st.components.v1.html(f"<script>document.cookie = '{COOKIE}={token}; path=/; SameSite=Strict; max-age={age}' + (parent.location.protocol === 'https:' ? '; Secure' : '');</script>", height=0)
+
+
+def restore_session():
+    """After F5: take the token from the cookie and let the API say whether it is still a live session. Any doubt: the login screen."""
+    if SS.get("logged_out"):
+        return
+    try:
+        tok = st.context.cookies.get(COOKIE) or ""
+        if not re.fullmatch(r"[\w-]{20,128}", tok):
+            return
+        r = requests.request("GET", API + "/me", headers={"Authorization": f"Bearer {tok}"}, timeout=10, verify=VERIFY)
+        if r.ok and body(r).get("username"):
+            SS.update(token=tok, username=body(r)["username"], role=body(r)["role"])
+    except Exception:
+        pass  # no cookie support, API down, ...: the login screen shows
+
+
 @st.cache_data(ttl=600, show_spinner=False)
 def meta(token):
     r = call("GET", "/meta")
@@ -171,6 +195,7 @@ def login_screen():
                 r = call("POST", "/login", json={"username": u, "password": p})
                 if r.ok:
                     SS.update(token=body(r)["token"], username=body(r)["username"], role=body(r)["role"])
+                    SS.pop("logged_out", None)
                     st.rerun()
                 st.error({401: "Kullanıcı adı veya parola hatalı.", 429: "Çok fazla hatalı deneme: 5 dakika bekle."}.get(r.status_code, detail(r, "Giriş başarısız")))
         st.markdown('<p class="rl-note">Bu sistem internetsiz çalışır; her soru denetim kaydına yazılır.</p>', unsafe_allow_html=True)
@@ -307,7 +332,7 @@ def translate_screen():
             st.error(detail(r, "Çeviri yapılamadı"))
     res = SS.get("trres")
     if res:
-        st.markdown(chip("Algılanan dil: " + LANGS.get(res["lang"], res["lang"]), "info"), unsafe_allow_html=True)
+        st.markdown(chip("Algılanan dil: " + LANGS.get(res["lang"], res["lang"]) + (", İngilizce varsayıldı" if res.get("assumed") == "en" else ""), "info"), unsafe_allow_html=True)
         with st.container(border=True):
             st.markdown(res["turkish"])
         if res["failed"]:
@@ -450,7 +475,10 @@ def review_screen():
 
 
 if "token" not in SS:
+    restore_session()
+if "token" not in SS:
     login_screen()
+    cookie_js("")  # an old or logged-out cookie goes away
     st.stop()
 
 with st.sidebar:
@@ -468,6 +496,7 @@ with st.sidebar:
     if st.button("Çıkış", use_container_width=True):
         call("POST", "/logout")
         SS.clear()
+        SS.logged_out = True  # the cookie is still there until the login screen clears it: do not restore from it
         st.rerun()
 
 hero()
@@ -475,3 +504,4 @@ tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu", "🔧 Parça kayd�
 for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, unit_screen, review_screen)):
     with t:
         fn()
+cookie_js(SS.token)

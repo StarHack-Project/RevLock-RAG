@@ -257,7 +257,7 @@ def unmask(text, labels):
     return text
 
 
-def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
+def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None, labels=True):
     """-> (Turkish line or None for each unit, failures). tr(numbered text, lang=...) returns numbered Turkish lines.
     One call per line, lines side by side; a line is handed on the moment it is checked."""
     if not units:
@@ -267,7 +267,7 @@ def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
     masked = [mask(u) if keep_quotes else (u, []) for u in units]
     src = [m[0] for m in masked]
     dead = threading.Event()
-    as_written = {i for i, u in enumerate(src) if lang == "en" and is_label(u)}
+    as_written = {i for i, u in enumerate(src) if labels and lang == "en" and is_label(u)}  # labels=False: free text, where "Hello World" is not a menu label
 
     def settle(i):
         if i in as_written:
@@ -377,10 +377,10 @@ def render(units, tr_lines):
     return "\n".join(out)
 
 
-def translate_units_of(units, tr, lang="en", keep_quotes=False):
+def translate_units_of(units, tr, lang="en", keep_quotes=False, labels=True):
     """Translate the units that need the model; signal words and blanks never go to it. -> (Turkish list aligned with units, failures)"""
     need = [i for i, u in enumerate(units) if u["kind"] in ("p", "h")]
-    done, fails = translate_units([units[i]["text"] for i in need], tr, lang, keep_quotes)
+    done, fails = translate_units([units[i]["text"] for i in need], tr, lang, keep_quotes, labels=labels)
     res = [None] * len(units)
     for i, t in zip(need, done):
         res[i] = t
@@ -388,11 +388,12 @@ def translate_units_of(units, tr, lang="en", keep_quotes=False):
 
 
 def translate_text(text, tr):
-    """Any language -> Turkish, line by line with checks. -> {'lang', 'turkish', 'failed', 'ok'}. Text that is already Turkish is returned as it is."""
+    """Any language -> Turkish, line by line with checks. -> {'lang', 'assumed', 'turkish', 'failed', 'ok'}. Text that is already Turkish is returned as it is."""
     lang = lang_of(text)
     if lang == "tr":
         return {"lang": "tr", "turkish": text, "failed": [], "ok": True}
     units = units_of(text)
-    res, fails = translate_units_of(units, tr, lang, False)
+    src = "en" if lang == "other" else lang  # shortcut: a word or two ("hello") has no stop words to tell the language by; English is the likeliest, and the line check still runs. Upgrade: a real detector.
+    res, fails = translate_units_of(units, tr, src, False, labels=False)
     out = render(units, res)
-    return {"lang": lang, "turkish": out, "failed": fails, "ok": not fails and any(res)}
+    return {"lang": lang, "assumed": src if src != lang else None, "turkish": out, "failed": fails, "ok": not fails and any(res)}

@@ -16,7 +16,7 @@ Sunum günü sırası: önce **yedek kaydı al**, sonra canlı göster. Canlı d
 
 | Süre | Ne yap | Ne söyle / göster |
 |---|---|---|
-| 0:30 | Giriş ekranı (teknisyen). Sağ üst: "ağ kapalı" çipi | "Fabrikada kılavuzu buluta yükleyemiyoruz; bu sistem internet olmadan çalışıyor. Wi-Fi şu an kapalı." |
+| 0:30 | Giriş ekranı (teknisyen). Görev çubuğunda Wi-Fi kapalı; ikinci sekmede `http://127.0.0.1:8000/health` açık: `network_isolated: true` | "Fabrikada kılavuzu buluta yükleyemiyoruz; bu sistem internet olmadan çalışıyor. Wi-Fi şu an kapalı." |
 | 1:00 | Makine: **SINAMICS-G120C**. Soru: `F01000 hatası ne anlama geliyor ve ne yapılmalı?` | Cevap yazılmıyor: kılavuzun kendi tablo satırı geliyor, altında İngilizce orijinal ve kanıt sayfası (s. 361). Türkçe satır satır akıyor. |
 | 0:45 | Aynı makinede: `F99999 hata kodu ne anlama geliyor?` | "Kılavuzda yoksa uydurmuyor": **Kanıt yetersiz — Mühendise devret**. |
 | 1:00 | `Arızalı inverteri hafıza kartındaki yedekle nasıl değiştiririm?` | **LOTO kapısı**: teknisyen onayı verilmeden adım gösterilmez. Onay düğmesine bas; onayın sunucudan bilet aldığını, kim/ne zaman onayladığının denetim kaydına yazıldığını söyle. |

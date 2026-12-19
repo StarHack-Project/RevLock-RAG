@@ -38,6 +38,7 @@ def fake(method, url, **kw):
         return R(200, {**RES, "behavior":"abstain","answer":"x","reason":"low_score"} if "pizza" in q else {**RES, "behavior":"loto_gate","loto_required":True,"loto_pages":[3]} if "değiştir" in q else RES)
     if p.startswith("/page"): return R(200, {})
     if p == "/notes": return R(200, [])
+    if p == "/me": return R(200, {"username": "tech1", "role": "technician"}) if kw["headers"]["Authorization"] == "Bearer " + "g" * 32 else R(401, {"detail": "login required"})
     return R(500, {})
 
 
@@ -77,3 +78,13 @@ def test_ui_flows():
         at.text_area[0].set_value("pompa sızdırıyor").run(); [b for b in at.button if b.label.startswith("🔎")][0].click().run()
         assert EQS[-1] == "PUMP-1" and "SINAMICS-G120C" in EQS, EQS
 
+
+def test_f5_keeps_the_session():
+    """F5 opens a fresh Streamlit session; the browser cookie plus /me must bring the user back, and a dead or missing cookie must show the login."""
+    import streamlit as st
+    ctx = type(st.context)
+    for cookie, logged_in in (("g" * 32, True), ("b" * 32, False), ("", False)):
+        with mock.patch("requests.request", fake), mock.patch.object(ctx, "cookies", new_callable=mock.PropertyMock, return_value={"rl_session": cookie}):
+            at = AppTest.from_file(APP, default_timeout=30).run()
+            assert not at.exception, at.exception
+            assert bool(at.sidebar.selectbox) == logged_in, (cookie, [t.label for t in at.sidebar.selectbox])

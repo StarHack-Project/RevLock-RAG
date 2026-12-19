@@ -175,3 +175,17 @@ def test_line_voltage_may_be_written_voltaj_or_gerilim():
     assert trans.check_line("Check the line voltage (p0210).", "Şebeke voltajını kontrol edin (p0210).") is None
     assert trans.check_line("Check the line voltage (p0210).", "Şebeke gerilimini kontrol edin (p0210).") is None
     assert trans.check_line("Check the line voltage (p0210).", "Çizgi voltajını kontrol edin (p0210).") is not None
+
+
+def test_a_text_whose_language_cannot_be_told_is_translated_as_english_not_given_up():
+    """"hello" has no stop words: lang_of says "other". It used to fail with "no translation from 'other'" and come back unchanged."""
+    seen = []
+
+    def model(text, lang="en"):
+        seen.append(lang)
+        return "\n".join(f"{re.match(r'(\d+)', l).group(1)}. Merhaba" for l in text.split("\n"))
+    for src in ("hello", "Hello World"):  # the second one looks like a menu label, which a manual line would keep as written
+        out = trans.translate_text(src, model)
+        assert out["lang"] == "other" and out["assumed"] == "en" and out["ok"] and out["turkish"] == "Merhaba", out
+    assert seen == ["en", "en"]
+

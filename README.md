@@ -82,7 +82,7 @@ python src/ingest/build_index.py --pdf data/manuals/pompa.pdf --doc-id KSB-ETANO
 ```
 
 - `--name`: arayüzde görünen makine adı; arama sorusunun çevirisinde de kullanılır.
-- `--lang`: kılavuzun dili (`en`, `de`, `fr`…); cevap bu dilden Türkçeye çevrilir. İngilizce dışındaki kılavuzlarda terim sözlüğü ve yön denetimi çalışmaz (yalnızca kod/sayı, ekran yazısı, yazı/uzunluk ve geri çeviri kontrolleri).
+- `--lang`: kılavuzun dili (`en`, `de`, `fr`…); cevap bu dilden Türkçeye çevrilir. İngilizce dışındaki kılavuzlarda terim sözlüğü ve yön denetimi çalışmaz (yalnızca kod/sayı, ekran yazısı, yazı/uzunluk, yarım cümle, tekrar ve dil kontrolleri).
 - `data/index/equipment.json` içine elle `"examples": ["…", "…"]` yazarsan makineye özel örnek sorular arayüzde görünür.
 - Algoritma her makinede aynıdır; kılavuza göre değişen üç şey kılavuzun kendisinden öğrenilir ve `equipment.json` içindeki `profile` alanına yazılır: tablo satırı kod kalıpları (F01018, Q100, G54…), sayfa üst/alt bilgisi ve "bu makineyle ilgisiz soru" eşiği (ilgisiz sorularla ölçülür). Yeni kılavuz eklemek yeterlidir, elle ayar gerekmez. Eski bir kılavuz için: `python tools/profile_machines.py` (Ollama açık).
 - Bir makinenin sorusu başka makinenin kılavuzundan asla cevaplanmaz: arama ve BM25 makine bazındadır, kılavuzda geçmeyen kod sorulursa cevap uydurulmaz.

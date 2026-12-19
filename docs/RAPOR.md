@@ -38,7 +38,7 @@ Elle kapatılamayanlar (kod yazarak çözülmez): sahadan gerçek kullanıcı do
 
 ## 2. Arayüz
 
-Gradyan başlık, rol/ağ durumu çipleri, örnek soru düğmeleri, sonuç için renkli durum şeridi (cevap / LOTO / kanıt yetersiz), metrik kartları (revizyon, skor, süre, kayıt), kaynak çipleri, kart düzeninde saha notları, karakter sayaçları, boş durum mesajları. İşlev ve kural akışı aynı; karar yine yalnızca API'de. Streamlit'in test çerçevesiyle (giriş, cevap, çekimser, LOTO akışı) ve gerçek tarayıcı ekran görüntüsüyle doğrulandı.
+Gradyan başlık, kullanıcı/rol çipleri, örnek soru düğmeleri, sonuç için renkli durum şeridi (cevap / LOTO / kanıt yetersiz), metrik kartları (revizyon, skor, süre, kayıt), kaynak çipleri, kart düzeninde saha notları, karakter sayaçları, boş durum mesajları. İşlev ve kural akışı aynı; karar yine yalnızca API'de. Streamlit'in test çerçevesiyle (giriş, cevap, çekimser, LOTO akışı) ve gerçek tarayıcı ekran görüntüsüyle doğrulandı.
 
 ## 3. Açık bırakılanlar (öncelik sırasıyla)
 
