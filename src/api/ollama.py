@@ -3,8 +3,14 @@
 The model never answers a question here: it only translates (the question into English for the search, manual lines and
 free text into Turkish, and Turkish back into English for the meaning check). trans.py checks every line it returns.
 """
+import hashlib
+import json
 import os
 import re
+import threading
+from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import requests
 
@@ -20,14 +26,62 @@ NAMES = {"en": ("English", "en"), "de": ("German", "de"), "fr": ("French", "fr")
          "tr": ("Turkish", "tr")}
 
 
-def embed(text):
+# Same model + same text at temperature 0 gives the same answer, so a repeated line is served from disk instead of asking the model again.
+CACHE = Path(os.getenv("CHAT_CACHE", "data/cache/chat.jsonl"))
+NUM_CTX = int(os.getenv("NUM_CTX", "4096"))  # a numbered batch of short lines needs far less than 8192; a smaller context is faster and uses less VRAM
+PARALLEL = int(os.getenv("TR_PARALLEL", "4"))  # per-line TranslateGemma calls in flight; set OLLAMA_NUM_PARALLEL on the Ollama side too
+_mem, _lock = {}, threading.Lock()
+
+
+def _key(*parts):
+    return hashlib.sha1(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+
+def _cached():
+    with _lock:
+        if not _mem and CACHE.exists():
+            for line in CACHE.read_text(encoding="utf-8").splitlines():
+                try:
+                    k, v = json.loads(line)
+                    _mem[k] = v
+                except ValueError:
+                    pass  # a half-written last line after a crash
+            _mem.setdefault("", "")
+        return _mem
+
+
+def _remember(k, v):
+    with _lock:
+        _mem[k] = v
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        with CACHE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps([k, v], ensure_ascii=False) + "\n")
+
+
+@lru_cache(maxsize=256)
+def _embed(text):
     r = requests.post(f"{URL}/api/embed", json={"model": EMBED_MODEL, "input": [text]}, timeout=60)
     r.raise_for_status()
-    return r.json()["embeddings"][0]
+    return tuple(r.json()["embeddings"][0])
+
+
+def embed(text):
+    return list(_embed(text))
 
 
 def chat(model, system, user, timeout=180):
-    body = {"model": model, "stream": False, "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": 8192},
+    k = _key(model, system, user, NUM_CTX)
+    hit = _cached().get(k)
+    if hit:
+        return hit
+    out = _chat(model, system, user, timeout)
+    if out:
+        _remember(k, out)
+    return out
+
+
+def _chat(model, system, user, timeout):
+    body = {"model": model, "stream": False, "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": NUM_CTX},
             "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]}
     if "qwen3" in model:
         body["think"] = False  # a translation needs no reasoning trace
@@ -84,11 +138,11 @@ ROW_GLOSSARY = (" Use exactly these technical terms: line (mains) = şebeke (lin
 def translate_row(text, hint=None, lang="en", model=None):
     """Numbered lines in, numbered Turkish lines out. hint = why the previous try of this line was refused."""
     if is_gemma(model) and lang in NAMES and lang != "tr":
-        out = []
-        for l in text.split("\n"):
+        def one(l):
             n, body = re.match(r"(\d+)\.\s*(.*)", l).groups()
-            out.append(f"{n}. {gemma_translate(body, lang, 'tr', model)}")
-        return "\n".join(out)
+            return f"{n}. {gemma_translate(body, lang, 'tr', model)}"
+        with ThreadPoolExecutor(max(1, PARALLEL)) as ex:  # order is kept; the lines are independent
+            return "\n".join(ex.map(one, text.split("\n")))
     user = text if not hint else f"{text}\n\nYour previous translation of this line was rejected by an automatic check: {hint}. Translate it again and fix exactly that."
     return chat(model or TR_MODEL, ROW_SYSTEM + (ROW_GLOSSARY if lang == "en" else ""), user, 240)
 

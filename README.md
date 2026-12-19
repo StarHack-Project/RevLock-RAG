@@ -63,6 +63,18 @@ Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ol
 
 Modeller ortam değişkenleriyle değişir: `TR_MODEL`, `TR_MODEL2`, `SEARCH_MODEL`. Çeviri modellerini kıyaslamak için: `python src/eval/compare_tr.py qwen2.5:7b translategemma:4b`.
 
+### Hız ayarları (davranışı değiştirmez)
+
+Çeviriler `data/cache/chat.jsonl` dosyasında önbelleğe alınır (aynı model + aynı satır = aynı cevap; ilk soru yavaş, tekrarı anında). Ollama'yı başlatmadan önce (PowerShell):
+
+```
+setx OLLAMA_NUM_PARALLEL 4
+setx OLLAMA_FLASH_ATTENTION 1
+setx OLLAMA_KV_CACHE_TYPE q8_0
+```
+
+ardından Ollama'yı yeniden başlat. `TR_PARALLEL` (varsayılan 4) paralel satır sayısı, `NUM_CTX` (varsayılan 4096) bağlam uzunluğudur.
+
 ## Eval
 
 `python src/eval/run_eval.py` (17 soruluk altın set, gerçek indeks ve gerçek Ollama):
