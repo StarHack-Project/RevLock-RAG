@@ -73,7 +73,9 @@ setx OLLAMA_FLASH_ATTENTION 1
 setx OLLAMA_KV_CACHE_TYPE q8_0
 ```
 
-ardından Ollama'yı yeniden başlat. `TR_PARALLEL` (varsayılan 4) paralel satır sayısı, `NUM_CTX` (varsayılan 4096) bağlam uzunluğudur.
+ardından Ollama'yı yeniden başlat. Cevap artık iki aşamalı gelir: kılavuzun kendi satırı/bölümü hemen, doğrulanmış Türkçe çeviri arkadan (`POST /ask` + `defer`, sonuç `GET /ask/{job}`). bge-m3 vektörleri CPU'da çalışır (`EMBED_CPU=0` ile GPU'ya alınır), böylece GPU'daki çeviri modelleri yer değiştirmez.
+
+Hata/alarm kodlarının ve parametrelerin Türkçesi API açılınca **arka planda kendiliğinden** hazırlanır (`src/api/warm.py`): sistem 30 sn boyunca soru almıyorken sıradaki kodu çevirir, soru gelince durur. İlerleme `GET /health` içinde (`warm.done / warm.total`). Kapatmak için `WARM_CACHE=0`. Elle çalıştırmak ya da yalnız belirli kodlar için: `python tools/warm_cache.py F300 A079`. Durdurulup yeniden başlatılabilir; biten satırlar önbellekten gelir.
 
 ## Eval
 

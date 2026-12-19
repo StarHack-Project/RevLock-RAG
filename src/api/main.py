@@ -2,6 +2,9 @@
 import os
 import re
 import sys
+import threading
+import time
+import uuid
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -16,6 +19,7 @@ import retrieval
 import trans
 import store
 import users
+import warm
 
 INDEX = Path(os.getenv("INDEX_DIR", "data/index"))
 base = retrieval.load(INDEX, embed_fn=ollama.embed)
@@ -36,6 +40,7 @@ class Ask(BaseModel):
     equipment_id: str
     revision: str | None = None
     loto_confirmed: bool = False
+    defer: bool = False  # True: answer at once with the manual's own text, Turkish follows via GET /ask/{job}
 
 
 class Login(BaseModel):
@@ -92,7 +97,7 @@ def me(u=Depends(user)):
 
 @app.get("/health")
 def health():
-    return {"chunks": len(current().chunks), "vectors": base.vecs is not None, "network_isolated": pipeline.network_isolated()}
+    return {"chunks": len(current().chunks), "vectors": base.vecs is not None, "network_isolated": pipeline.network_isolated(), "warm": warm.progress}
 
 
 @app.get("/meta")
@@ -106,10 +111,60 @@ def meta(u=Depends(user)):
     return sorted(rows, key=lambda x: x["effective_date"], reverse=True)
 
 
+_last_ask = [0.0]
+
+
+def busy():
+    """A question came in lately, or a deferred translation is still running: the cache warm-up waits."""
+    return time.time() - _last_ask[0] < warm.IDLE or any(not j["done"] for j in _jobs.values())
+
+
+@app.on_event("startup")
+def start_warmup():
+    """Fill the translation cache in the background (WARM_CACHE=0 turns it off). Answers are unchanged; repeated codes just come back faster."""
+    if os.getenv("WARM_CACHE", "1") != "0" and base.vecs is not None:
+        eqs = sorted({c["equipment_id"] for c in base.chunks if c["source_type"] == "manual"})
+        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy)
+
+
+_jobs = {}  # job id -> {"user", "ts", "done", "result" | "error"}; in memory only, a job older than 30 min is dropped
+_JOB_TTL = 1800
+
+
+def _run(a, u, **kw):
+    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
+                        tr_row=ollama.translate_row, back_row=ollama.back_row, **kw)
+
+
+def _finish(job, a, u):
+    try:
+        _jobs[job].update(result=_run(a, u), done=True)
+    except Exception as e:  # the answer the user already sees stays valid; only its Turkish is missing
+        _jobs[job].update(error=type(e).__name__, done=True)
+
+
 @app.post("/ask")
 def ask(a: Ask, u=Depends(user)):
-    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
-                        tr_row=ollama.translate_row, back_row=ollama.back_row)
+    _last_ask[0] = time.time()
+    if not a.defer:
+        return _run(a, u)
+    out = _run(a, u, quick=True)
+    if out["translation"] == "pending":
+        now = time.time()
+        for k in [k for k, j in _jobs.items() if now - j["ts"] > _JOB_TTL]:
+            del _jobs[k]
+        out["job"] = job = uuid.uuid4().hex
+        _jobs[job] = {"user": u["username"], "ts": now, "done": False}
+        threading.Thread(target=_finish, args=(job, a, u), daemon=True).start()
+    return out
+
+
+@app.get("/ask/{job}")
+def ask_result(job: str, u=Depends(user)):
+    j = _jobs.get(job)
+    if not j or j["user"] != u["username"]:
+        raise HTTPException(404, "unknown job")
+    return {k: v for k, v in j.items() if k not in ("user", "ts")}
 
 
 class Text(BaseModel):

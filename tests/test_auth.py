@@ -219,3 +219,25 @@ def test_parallel_note_submissions_are_not_lost(api):
         codes = list(ex.map(lambda _: c.post("/notes", headers=h, json=body).status_code, range(24)))
     assert set(codes) == {200}
     assert len(c.get("/notes", headers=h).json()) == 24  # without the store lock, concurrent read-modify-write drops notes
+
+
+def test_deferred_answer_is_instant_and_the_turkish_follows_in_a_job(api):
+    import time
+    c, as_ = api
+    h = as_("tech1")
+    body = {"query": "What does F30001 mean?", "equipment_id": "EQ1", "defer": True}
+    quick = c.post("/ask", headers=h, json=body).json()
+    assert quick["behavior"] == "answer" and quick["translation"] == "pending" and quick["job"]
+    assert "Türkçe çeviri hazırlanıyor" in quick["answer"] and "Overcurrent" in quick["answer"]
+    assert c.get(f"/ask/{quick['job']}", headers=as_("eng1")).status_code == 404  # a job belongs to the user who asked
+    for _ in range(50):
+        j = c.get(f"/ask/{quick['job']}", headers=h).json()
+        if j["done"]:
+            break
+        time.sleep(0.05)
+    assert j["done"] and j["result"]["translation"] == "done" and "hazırlanıyor" not in j["result"]["answer"]
+    full = c.post("/ask", headers=h, json={**body, "defer": False}).json()
+    assert full["answer"] == j["result"]["answer"]  # the complete run gives exactly what the synchronous call gives
+    # an abstention is final at once: no job, and it is audited
+    no = c.post("/ask", headers=h, json={"query": "pizza recipe", "equipment_id": "EQ1", "defer": True}).json()
+    assert no["behavior"] == "abstain" and no["translation"] == "done" and "job" not in no

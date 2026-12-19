@@ -5,6 +5,7 @@ Arayüz sadece yerel API ile konuşur; kural kararlarının hepsi API tarafında
 import base64
 import os
 import re
+import time
 from pathlib import Path
 
 import requests
@@ -16,6 +17,7 @@ API = os.getenv("API_URL", ("https" if CERT.exists() else "http") + "://127.0.0.
 VERIFY = str(CERT) if API.startswith("https") and CERT.exists() else True  # kendi imzalı sertifikaya güven
 EQUIPMENT = os.getenv("EQUIPMENT_ID", "SINAMICS-G120C")
 LATEST = "En güncel (otomatik)"
+PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"  # same text the API puts into a pending answer
 SS = st.session_state
 
 st.set_page_config(page_title="RevLock RAG", page_icon="🔒", layout="wide", initial_sidebar_state="expanded")
@@ -142,7 +144,7 @@ def chosen_revision():
 
 
 def post_ask(payload):
-    r = call("POST", "/ask", json=payload)
+    r = call("POST", "/ask", json={**payload, "defer": True})  # the manual's own text comes back at once, the Turkish follows
     if r.ok:
         SS.res = body(r)
     else:
@@ -269,6 +271,21 @@ def review_screen():
                               "self_review": "Kendi notunu onaylayamazsın."}.get(body(r).get("detail"), detail(r)))
 
 
+def poll_pending():
+    """While the Turkish is being prepared: ask for it every 1.5 s and redraw; the page is already usable meanwhile."""
+    res = SS.get("res")
+    if not res or res.get("translation") != "pending":
+        return
+    time.sleep(1.5)
+    r = call("GET", f"/ask/{res['job']}")
+    d = body(r)
+    if r.ok and d.get("done") and d.get("result"):
+        SS.res = d["result"]
+    elif r.status_code == 404 or d.get("error"):
+        SS.res = {**res, "translation": "done", "answer": res["answer"].replace(PENDING_TEXT, "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")}
+    st.rerun()
+
+
 if "token" not in SS:
     login_screen()
     st.stop()
@@ -290,3 +307,4 @@ tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu"] + (["✅ Not onay�
 for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, review_screen)):
     with t:
         fn()
+poll_pending()

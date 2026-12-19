@@ -29,6 +29,7 @@ NAMES = {"en": ("English", "en"), "de": ("German", "de"), "fr": ("French", "fr")
 # Same model + same text at temperature 0 gives the same answer, so a repeated line is served from disk instead of asking the model again.
 CACHE = Path(os.getenv("CHAT_CACHE", "data/cache/chat.jsonl"))
 NUM_CTX = int(os.getenv("NUM_CTX", "4096"))  # a numbered batch of short lines needs far less than 8192; a smaller context is faster and uses less VRAM
+EMBED_CPU = os.getenv("EMBED_CPU", "1") != "0"
 PARALLEL = int(os.getenv("TR_PARALLEL", "4"))  # per-line TranslateGemma calls in flight; set OLLAMA_NUM_PARALLEL on the Ollama side too
 _mem, _lock = {}, threading.Lock()
 
@@ -60,7 +61,8 @@ def _remember(k, v):
 
 @lru_cache(maxsize=256)
 def _embed(text):
-    r = requests.post(f"{URL}/api/embed", json={"model": EMBED_MODEL, "input": [text]}, timeout=60)
+    opts = {"options": {"num_gpu": 0}} if EMBED_CPU else {}  # bge-m3 on the CPU: the GPU's 8 GB stay with the translation models (no reload between question and answer)
+    r = requests.post(f"{URL}/api/embed", json={"model": EMBED_MODEL, "input": [text], **opts}, timeout=60)
     r.raise_for_status()
     return tuple(r.json()["embeddings"][0])
 

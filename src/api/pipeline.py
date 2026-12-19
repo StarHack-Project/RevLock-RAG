@@ -138,6 +138,8 @@ def row_units(lines):
 
 
 VERIFIED = "**Türkçe:**"
+PENDING = object()  # tr_row sentinel: show the manual's own text now, the Turkish follows in a second, complete run (see run(quick=True))
+PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"
 
 
 def format_rows(rows, tr_row=None, back_row=None):
@@ -145,6 +147,12 @@ def format_rows(rows, tr_row=None, back_row=None):
     for code, pages, lines, at_end in rows:
         body = row_text(lines)
         out.append(f"**{code}** (kılavuz s.{'–'.join(map(str, pages))})")
+        if tr_row is PENDING:
+            out.append(PENDING_TEXT)
+            out.append(f"**Kılavuzdaki orijinal satır (İngilizce):**\n\n```\n{body}\n```")
+            if at_end:
+                out.append("➡️ Satırın devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
+            continue
         if code[0] in "pr":  # a parameter: description lines, not cause/remedy
             first = re.split(r"\s{2,}", lines[0].strip(), maxsplit=1)
             units = units_of("\n".join([first[1] if len(first) > 1 else ""] + lines[1:]), pdf=True)
@@ -274,11 +282,12 @@ def manual_passage(start, pool):
 
 def format_passage(start, pool, tr_row, back_row):
     units, used, cut = manual_passage(start, pool)
-    tr, fails = translate_units_of(units, tr_row, back_row, "en", True)
+    pending = tr_row is PENDING
+    tr, fails = ([None] * len(units), []) if pending else translate_units_of(units, tr_row, back_row, "en", True)
     pages = sorted({c["page"] for c in used})
     title = next((u for u in units if u["kind"] == "h"), None)
     out = [f"**Kılavuz s.{'–'.join(map(str, pages))}**" + (f" · bölüm {title['pre'].strip()}" if title else "")]
-    out.append(f"{VERIFIED}\n\n{render(units, tr)}" if any(tr) or any(u["kind"] == "sig" for u in units) else "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")
+    out.append(PENDING_TEXT if pending else f"{VERIFIED}\n\n{render(units, tr)}" if any(tr) or any(u["kind"] == "sig" for u in units) else "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")
     original = "\n".join(u["pre"] + u["text"] if u["kind"] != "blank" else "" for u in units)
     out.append(f"**Kılavuzdaki orijinal metin (İngilizce):**\n\n```\n{original}\n```")
     if cut:
@@ -308,10 +317,12 @@ def audit(record):
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
 
 
-def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None):
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
+    if quick:  # the same run without the slow part: no model translates the answer; the caller starts the complete run afterwards
+        tr_row, back_row = PENDING, None
     query = normalize_codes(query)
     degraded = False
     try:
@@ -359,6 +370,8 @@ def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, tra
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "degraded": degraded, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
-    audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
-           **{k: v for k, v in out.items() if k != "answer"}})
+    out["translation"] = "pending" if quick and mode in ("table_row", "passage") else "done"
+    if out["translation"] == "done" and audit_it:  # a pending answer is audited by the complete run that follows it
+        audit({"event": "ask", "user": user, "query": query, "equipment_id": equipment_id, "loto_confirmed": loto_confirmed,
+               **{k: v for k, v in out.items() if k != "answer"}})
     return out
