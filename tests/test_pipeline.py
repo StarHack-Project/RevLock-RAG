@@ -282,3 +282,17 @@ def test_model_outage_degrades_to_keyword_search_instead_of_crashing():
     ret = retrieval.Retriever([chunk], np.ones((1, 4), dtype="float32"), down)
     out = pipeline.run("What does F30002 mean?", "EQ", ret, translate=down)
     assert out["behavior"] == "answer" and out["degraded"] is True and out["score_kind"] == "bm25"
+
+
+def test_the_manual_language_reaches_the_row_translator():
+    import numpy as np  # noqa: F401
+    chunk = {"text": "F30002  DC link overvoltage\n● Check the line voltage.", "doc_id": "D", "equipment_id": "EQ", "revision": "R", "effective_date": "2017-09-01",
+             "status": "active", "source_type": "manual", "page": 7, "error_codes": ["F30002"], "loto_required": False}
+    ret = retrieval.Retriever([chunk])
+    langs = []
+
+    def tr(text, hint=None, lang="en"):
+        langs.append(lang)
+        return text
+    pipeline.run("F30002", "EQ", ret, loto_confirmed=True, tr_row=tr, back_row=lambda t: t, audit_it=False, lang="de")
+    assert langs and set(langs) == {"de"}

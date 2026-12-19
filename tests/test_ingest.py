@@ -53,3 +53,27 @@ def test_fix_line_decodes_shifted_chart_text_and_strips_bullets():
     assert bi.fix_line("2XWSXW\x03FXUUHQW") == "Output current"
     assert bi.fix_line("\x14      Proceed as follows to reset") == "      Proceed as follows to reset"
     assert bi.fix_line("F01018 Power-up aborted") == "F01018 Power-up aborted"
+
+
+def test_second_manual_is_added_not_overwritten_and_vectors_stay_aligned(tmp_path, monkeypatch):
+    import numpy as np
+
+    def pdf(name, text):
+        f = tmp_path / name
+        d = pymupdf.open()
+        d.new_page().insert_text((72, 72), text)
+        d.save(f)
+        return str(f)
+
+    out = tmp_path / "idx"
+    monkeypatch.setattr(bi, "embed", lambda chunks, **k: np.array([[len(c["text"]), 1.0] for c in chunks], dtype="float32"))
+    run = lambda f, doc, eq, *extra: bi.main(["--pdf", f, "--doc-id", doc, "--equipment", eq, "--revision", "R1", "--effective-date", "2026-01-01", "--out", str(out), "--embed", *extra])
+    run(pdf("a.pdf", "F30001 Overcurrent in machine A. Check the motor cable."), "A", "EQ-A", "--name", "Machine A", "--lang", "en")
+    run(pdf("b.pdf", "E-12 Stoerung Maschine B. Pruefen Sie den Antrieb sorgfaeltig."), "B", "EQ-B", "--name", "Maschine B", "--lang", "de")
+    chunks, vecs = bi.existing(out)
+    assert [c["doc_id"] for c in chunks] == ["A", "B"] and len(vecs) == 2 and vecs[0][0] == len(chunks[0]["text"]) and vecs[1][0] == len(chunks[1]["text"])
+    run(pdf("a2.pdf", "F30001 Overcurrent changed text in machine A, check the cable."), "A", "EQ-A")  # same doc again: only A is replaced
+    chunks, vecs = bi.existing(out)
+    assert sorted(c["doc_id"] for c in chunks) == ["A", "B"] and len(vecs) == 2
+    reg = json.loads((out / "equipment.json").read_text(encoding="utf-8"))
+    assert reg["EQ-B"] == {"name": "Maschine B", "lang": "de"} and reg["EQ-A"]["name"] == "Machine A"

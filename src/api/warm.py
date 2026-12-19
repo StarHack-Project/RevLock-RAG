@@ -19,7 +19,7 @@ def codes_of(retriever, equipment_id, prefixes=()):
     return sorted(c for c in found if not prefixes or any(c.lower().startswith(p.lower()) for p in prefixes))
 
 
-def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop=lambda: False, prefixes=(), idle=IDLE, log=print):
+def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop=lambda: False, prefixes=(), idle=IDLE, log=print, lang="en"):
     codes = codes_of(retriever, equipment_id, prefixes)
     progress.update(done=0, total=len(codes), running=True)
     t0 = time.time()
@@ -30,7 +30,7 @@ def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop
             break
         while True:
             t = time.time()
-            o = pipeline.run(code, equipment_id, retriever, loto_confirmed=True, user="warm", tr_row=tr_row, back_row=back_row, audit_it=False)
+            o = pipeline.run(code, equipment_id, retriever, loto_confirmed=True, user="warm", tr_row=tr_row, back_row=back_row, audit_it=False, lang=lang)
             if not any(f.get("line") == "(tüm istek)" for f in o["tr_debug"]):  # the model was down: wait and try this code again
                 break
             if stop():
@@ -41,9 +41,9 @@ def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop
     progress["running"] = False
 
 
-def start(retriever_fn, equipment_ids, tr_row, back_row, busy, log=print):
+def start(retriever_fn, equipment_ids, tr_row, back_row, busy, log=print, lang_of=lambda eq: "en"):
     """Daemon thread: warms each equipment's codes once after the API is up."""
     def work():
         for eq in equipment_ids:
-            warm_all(retriever_fn(), eq, tr_row, back_row, busy=busy, log=log)
+            warm_all(retriever_fn(), eq, tr_row, back_row, busy=busy, log=log, lang=lang_of(eq))
     threading.Thread(target=work, daemon=True, name="warm-cache").start()

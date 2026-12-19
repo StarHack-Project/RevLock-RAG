@@ -43,6 +43,19 @@ Kılavuzu indeksle (PDF repoya girmez, `data/manuals/` git dışındadır). Örn
 python src/ingest/build_index.py --pdf data/manuals/<dosya>.pdf --doc-id <kimlik> --equipment SINAMICS-G120C --revision 09/2017-FW4.7SP9 --effective-date <YYYY-MM-DD> --out data/index --embed
 ```
 
+### Birden fazla makine
+
+Her kılavuz aynı indekse eklenir; önceki kılavuzlar silinmez (aynı `--doc-id` tekrar verilirse yalnızca o kılavuz yenilenir). Arayüzde sol panelden **Makine** seçilir, sorular yalnızca o makinenin kılavuzundan cevaplanır. Vektörlü bir indekse eklerken her kılavuz `--embed` ile eklenmelidir.
+
+```
+python src/ingest/build_index.py --pdf data/manuals/pompa.pdf --doc-id KSB-ETANORM --equipment KSB-ETANORM --revision 2021-03 --effective-date 2021-03-01 --out data/index --embed --name "KSB Etanorm santrifüj pompa" --lang de --hints "Use 'seal' for 'Gleitringdichtung'."
+```
+
+- `--name`: arayüzde görünen makine adı; arama sorusunun çevirisinde de kullanılır.
+- `--lang`: kılavuzun dili (`en`, `de`, `fr`…); cevap bu dilden Türkçeye çevrilir. İngilizce dışındaki kılavuzlarda terim sözlüğü ve yön denetimi çalışmaz (yalnızca kod/sayı, ekran yazısı, yazı/uzunluk ve geri çeviri kontrolleri).
+- `data/index/equipment.json` içine elle `"examples": ["…", "…"]` yazarsan makineye özel örnek sorular arayüzde görünür.
+- Hata kodu kalıpları (F/A + 5 hane, p/r + 4 hane) Siemens'e özeldir; başka üreticilerde tablo satırı yolu çalışmaz, bölüm yolu çalışır. Her yeni kılavuz için eşikleri (`MIN_COSINE`, `MIN_COVERAGE`) 10–15 soruluk bir sınamayla doğrula.
+
 Kullanıcı ekle (parola gizli istenir, `data/users.json` git dışındadır):
 
 ```

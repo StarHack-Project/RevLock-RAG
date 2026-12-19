@@ -142,7 +142,7 @@ PENDING = object()  # tr_row sentinel: show the manual's own text now, the Turki
 PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"
 
 
-def format_rows(rows, tr_row=None, back_row=None):
+def format_rows(rows, tr_row=None, back_row=None, lang="en"):
     out, debug = [], []
     for code, pages, lines, at_end in rows:
         body = row_text(lines)
@@ -156,13 +156,13 @@ def format_rows(rows, tr_row=None, back_row=None):
         if code[0] in "pr":  # a parameter: description lines, not cause/remedy
             first = re.split(r"\s{2,}", lines[0].strip(), maxsplit=1)
             units = units_of("\n".join([first[1] if len(first) > 1 else ""] + lines[1:]), pdf=True)
-            tr, fails = translate_units_of(units, tr_row, back_row, "en", True)
+            tr, fails = translate_units_of(units, tr_row, back_row, lang, True)
             debug += fails
             text = render(units, tr) if any(tr) else ""
         else:
             cause, steps = row_units(lines)
             src = ([cause] if cause else []) + [t for _, t in steps]
-            tr, fails = translate_units(src, tr_row, back_row, "en", True) if src else ([], [])
+            tr, fails = translate_units(src, tr_row, back_row, lang, True) if src else ([], [])
             debug += fails
             text = ""
             if any(tr):
@@ -192,7 +192,8 @@ def idf_of(pool):
         for d in docs:
             for w in d:
                 df[w] = df.get(w, 0) + 1
-        _df.clear()
+        if len(_df) >= 16:  # one entry per machine/revision pool; a few machines never reach this
+            _df.clear()
         _df[key] = (len(docs), df)
     return _df[key]
 
@@ -280,10 +281,10 @@ def manual_passage(start, pool):
     return units, used, bool(cut)
 
 
-def format_passage(start, pool, tr_row, back_row):
+def format_passage(start, pool, tr_row, back_row, lang="en"):
     units, used, cut = manual_passage(start, pool)
     pending = tr_row is PENDING
-    tr, fails = ([None] * len(units), []) if pending else translate_units_of(units, tr_row, back_row, "en", True)
+    tr, fails = ([None] * len(units), []) if pending else translate_units_of(units, tr_row, back_row, lang, True)
     pages = sorted({c["page"] for c in used})
     title = next((u for u in units if u["kind"] == "h"), None)
     out = [f"**Kılavuz s.{'–'.join(map(str, pages))}**" + (f" · bölüm {title['pre'].strip()}" if title else "")]
@@ -317,7 +318,7 @@ def audit(record):
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
 
 
-def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True):
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True, lang="en"):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
@@ -347,12 +348,12 @@ def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, tra
         if start and cov >= MIN_COVERAGE and code:  # the best chunk is an alarm table: answer with the row that matches the question
             rows = table_rows(code, [start], kept)
         if rows:
-            answer, tr_debug = format_rows(rows, tr_row, back_row)
+            answer, tr_debug = format_rows(rows, tr_row, back_row, lang)
             mode = "table_row"
             pages = {p for r in rows for p in r[1]}  # the row's pages, including the page it continues on
             hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in pages] + [c for c in kept if c["page"] in pages and c not in hits]
         elif start and cov >= MIN_COVERAGE:
-            answer, tr_debug, hits = format_passage(start, kept, tr_row, back_row)
+            answer, tr_debug, hits = format_passage(start, kept, tr_row, back_row, lang)
             mode = "passage"
         elif notes:
             mode = "note"

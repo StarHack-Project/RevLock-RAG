@@ -54,7 +54,8 @@ def make_chunk(text, page, base):
     return {"text": text, **meta}
 
 
-def ingest(pdf, base, out, png_dpi=110):
+def ingest(pdf, base, out, png_dpi=110, keep=()):
+    """keep: chunks of OTHER documents already in the index; they are written back first, so a second manual never replaces the first."""
     out = Path(out)
     pages_dir = out / "pages"
     pages_dir.mkdir(parents=True, exist_ok=True)
@@ -66,11 +67,11 @@ def ingest(pdf, base, out, png_dpi=110):
             continue  # figure-only page
         page.get_pixmap(dpi=png_dpi).save(pages_dir / f"{base['doc_id']}_p{i}.png")
         chunks += [make_chunk(t, i, base) for t in split_text(text)]
-    (out / "chunks.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in chunks) + "\n", encoding="utf-8")
+    (out / "chunks.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in [*keep, *chunks]) + "\n", encoding="utf-8")
     return chunks
 
 
-def embed(chunks, out, model="bge-m3", url="http://127.0.0.1:11434/api/embed", batch=16):
+def embed(chunks, model="bge-m3", url="http://127.0.0.1:11434/api/embed", batch=16):
     import numpy as np
     import requests
 
@@ -79,7 +80,25 @@ def embed(chunks, out, model="bge-m3", url="http://127.0.0.1:11434/api/embed", b
         r = requests.post(url, json={"model": model, "input": [c["text"] for c in chunks[i:i + batch]]}, timeout=120)
         r.raise_for_status()
         vecs += r.json()["embeddings"]
-    np.save(Path(out) / "embeddings.npy", np.array(vecs, dtype="float32"))
+    return np.array(vecs, dtype="float32")
+
+
+def existing(out):
+    """(chunks, vectors or None) already in the index directory."""
+    import numpy as np
+
+    d = Path(out)
+    chunks = [json.loads(l) for l in (d / "chunks.jsonl").read_text(encoding="utf-8").splitlines()] if (d / "chunks.jsonl").exists() else []
+    return chunks, (np.load(d / "embeddings.npy") if (d / "embeddings.npy").exists() else None)
+
+
+def register(out, equipment_id, name, lang, hints):
+    """data/index/equipment.json: what the UI shows for a machine and how its questions and answers are translated."""
+    f = Path(out) / "equipment.json"
+    reg = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    reg[equipment_id] = {**reg.get(equipment_id, {}), "name": name or reg.get(equipment_id, {}).get("name") or equipment_id,
+                         "lang": lang, **({"hints": hints} if hints else {})}
+    f.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main(argv=None):
@@ -93,12 +112,29 @@ def main(argv=None):
     ap.add_argument("--supersedes", default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--embed", action="store_true", help="also write embeddings via local Ollama (bge-m3)")
+    ap.add_argument("--name", help="machine name shown in the UI, e.g. 'Siemens SINAMICS G120C frequency converter'")
+    ap.add_argument("--lang", default="en", help="language of the manual (en, de, fr, ...): the answer is translated from it")
+    ap.add_argument("--hints", help="optional English sentence for the question translator, e.g. 'Use the manual's words: ...'")
     a = ap.parse_args(argv)
     base = {"doc_id": a.doc_id, "equipment_id": a.equipment, "revision": a.revision, "effective_date": a.effective_date,
             "supersedes": a.supersedes, "status": a.status, "source_type": "manual"}
-    chunks = ingest(a.pdf, base, a.out)
+    import numpy as np
+
+    old, old_vecs = existing(a.out)  # adding a manual keeps the others; re-adding the same doc_id replaces only that document
+    idx = [i for i, c in enumerate(old) if c["doc_id"] != a.doc_id]
+    if old_vecs is not None and len(old_vecs) != len(old):
+        sys.exit("embeddings.npy, chunks.jsonl ile uyumsuz: indeksi sıfırdan kur (klasörü sil).")
+    if idx and old_vecs is None and a.embed:
+        sys.exit("Mevcut indeks vektörsüz: tüm kılavuzları --embed ile yeniden kur ya da bunu --embed olmadan ekle.")
+    if idx and old_vecs is not None and not a.embed:
+        sys.exit("Mevcut indeks vektörlü: yeni kılavuzu da --embed ile ekle (aksi halde arama bozulur).")
+    chunks = ingest(a.pdf, base, a.out, keep=[old[i] for i in idx])
     if a.embed:
-        embed(chunks, a.out)
+        new = embed(chunks)
+        np.save(Path(a.out) / "embeddings.npy", new if not idx else np.vstack([old_vecs[idx], new]))
+    elif (Path(a.out) / "embeddings.npy").exists():
+        (Path(a.out) / "embeddings.npy").unlink()  # nothing else in the index: stale vectors of a replaced document
+    register(a.out, a.equipment, a.name, a.lang, a.hints)
     print(f"{len(chunks)} chunks, {len({c['page'] for c in chunks})} pages -> {a.out}")
 
 

@@ -112,12 +112,18 @@ SEARCH_SYSTEM = ("Translate the user's question, written in any language, into E
                  "Keep codes such as F01018, A07800 or p0294 exactly as written. Output only the English question, nothing else.")
 
 
-def translate(query):
-    """Question -> English, for the search only (the guardrails keep judging the original question). English stays as it is."""
+SEARCH_BASE = ("Translate the user's question, written in any language, into English. It is a question of a maintenance technician about {machine}. {hints}"
+               "Keep codes, parameter numbers and part numbers exactly as written. Output only the English question, nothing else.")
+
+
+def translate(query, machine=None, hints=""):
+    """Question -> English, for the search only (the guardrails keep judging the original question). English stays as it is.
+    machine=None: the Siemens G120C wording this project started with; otherwise the machine's name (and its optional hints) from equipment.json."""
     from trans import lang_of
     if lang_of(query) == "en":
         return query
-    return chat(SEARCH_MODEL, SEARCH_SYSTEM, query, 120)
+    system = SEARCH_SYSTEM if machine is None else SEARCH_BASE.format(machine=machine, hints=(hints + " ") if hints else "")
+    return chat(SEARCH_MODEL, system, query, 120)
 
 
 ROW_SYSTEM = ("You are a professional technical translator into Turkish for industrial maintenance manuals. The source language is whatever the text is written in. "

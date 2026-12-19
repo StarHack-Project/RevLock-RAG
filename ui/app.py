@@ -15,7 +15,7 @@ ROOT = Path(__file__).parents[1]
 CERT = ROOT / "data" / "tls" / "cert.pem"
 API = os.getenv("API_URL", ("https" if CERT.exists() else "http") + "://127.0.0.1:8000")
 VERIFY = str(CERT) if API.startswith("https") and CERT.exists() else True  # kendi imzalı sertifikaya güven
-EQUIPMENT = os.getenv("EQUIPMENT_ID", "SINAMICS-G120C")
+DEFAULT_EQ = os.getenv("EQUIPMENT_ID", "SINAMICS-G120C")  # which machine is preselected
 LATEST = "En güncel (otomatik)"
 PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"  # same text the API puts into a pending answer
 SS = st.session_state
@@ -50,8 +50,8 @@ div[data-testid="stMetricValue"] {font-size:1.15rem;}
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-EXAMPLES = ["F30002 hatası ne anlama geliyor?", "Sürücüyü fabrika ayarlarına nasıl döndürürüm?", "p0294 parametresi nedir?",
-            "STO güvenlik fonksiyonu nasıl çalışır?"]
+GENERIC_EXAMPLES = ["Bu makinede hata kodu verirse ne yapmalıyım?", "Periyodik bakım adımları nelerdir?", "Teknik özellikler nelerdir?",
+            "Güvenlik uyarıları nelerdir?"]
 
 
 def chip(text, kind=""):
@@ -62,7 +62,7 @@ def banner(kind, title, detail=""):
     st.markdown(f'<div class="rl-banner {kind}">{title}' + (f"<small>{detail}</small>" if detail else "") + "</div>", unsafe_allow_html=True)
 
 
-def hero(sub="Air-gapped endüstriyel bakım asistanı: kılavuzun kendi sözleriyle, kanıtıyla birlikte."):
+def hero(sub="Makineni seç, sorunu sor: cevap kılavuzun kendi sözleriyle, kanıtıyla birlikte."):
     st.markdown(f'<div class="rl-hero"><div class="ico">🔒</div><div><h1>RevLock RAG</h1><p>{sub}</p></div></div>', unsafe_allow_html=True)
 
 
@@ -99,7 +99,31 @@ def detail(r, default="Beklenmeyen hata"):
 @st.cache_data(ttl=600, show_spinner=False)
 def meta(token):
     r = call("GET", "/meta")
-    return [m for m in body(r) if m["equipment_id"] == EQUIPMENT] if r.ok and isinstance(body(r), list) else []
+    return body(r) if r.ok and isinstance(body(r), list) else []
+
+
+def machines():
+    """{equipment_id: name} of every machine in the index."""
+    return {m["equipment_id"]: m["name"] for m in meta(SS.token)}
+
+
+def equipment():
+    return SS.get("eq") or DEFAULT_EQ
+
+
+def revisions():
+    return [m["revision"] for m in meta(SS.token) if m["equipment_id"] == equipment()]
+
+
+def examples():
+    own = next((m["examples"] for m in meta(SS.token) if m["equipment_id"] == equipment() and m.get("examples")), None)
+    return own or GENERIC_EXAMPLES
+
+
+def switch_machine():
+    """Another machine: the old answer and revision belong to the previous one."""
+    for k in ("res", "last", "rev_choice", "q"):
+        SS.pop(k, None)
 
 
 @st.cache_data(ttl=3600, max_entries=64, show_spinner=False)
@@ -154,8 +178,9 @@ def post_ask(payload):
 
 def ask_screen():
     st.markdown("**Örnek sorular**")
-    cols = st.columns(len(EXAMPLES))
-    for col, ex in zip(cols, EXAMPLES):
+    ex_list = examples()
+    cols = st.columns(len(ex_list))
+    for col, ex in zip(cols, ex_list):
         col.button(ex, key="ex_" + ex, use_container_width=True, on_click=lambda ex=ex: SS.update(q=ex))
     q = st.text_area("Sorunu yaz (Türkçe, İngilizce ya da Almanca)", key="q", max_chars=1000, height=100, placeholder="Örn: F30002 hatası ne anlama geliyor?")
     go = st.button("🔎 Sor", type="primary", disabled=not q.strip())
@@ -163,7 +188,7 @@ def ask_screen():
         rev = chosen_revision()
         SS.last = {"query": q, "revision": rev}
         with st.spinner("Kılavuzda aranıyor, satırlar çevrilip doğrulanıyor…"):
-            post_ask({"query": q, "equipment_id": EQUIPMENT, "revision": rev})
+            post_ask({"query": q, "equipment_id": equipment(), "revision": rev})
     res = SS.get("res")
     if not res:
         st.info("Bir soru sor ya da yukarıdaki örneklerden birini seç. Cevap her zaman kılavuzun kendi satırı ya da bölümüdür; kanıt yoksa sistem cevap vermez.")
@@ -178,7 +203,7 @@ def ask_screen():
         ok = st.checkbox("Enerjiyi kestim, LOTO adımlarını uyguladım ve doğruladım")
         if st.button("Cevabı göster", disabled=not ok, type="primary"):
             with st.spinner("Çalışıyor…"):
-                post_ask({"query": SS.last["query"], "equipment_id": EQUIPMENT, "revision": SS.last["revision"], "loto_confirmed": True})
+                post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True})
             st.rerun()
     else:
         if res["loto_required"]:
@@ -219,7 +244,7 @@ STATUS = {"pending_review": ("Onay bekliyor", "warn"), "approved": ("Onaylandı"
 def note_screen():
     st.subheader("Saha notu gönder")
     st.caption("Not karantinaya girer; mühendis onaylayana kadar aramaya girmez ve cevaplarda görünmez.")
-    revs = [m["revision"] for m in meta(SS.token)] or [SS.get("note_rev", "09/2017-FW4.7SP9")]
+    revs = revisions()
     with st.form("note", clear_on_submit=True):
         rev = st.selectbox("Revizyon", revs)
         summary = st.text_area("Not", max_chars=2000, placeholder="Örn: F30002 görülünce DC bara kablosu klemensinde gevşeklik bulundu…")
@@ -228,7 +253,7 @@ def note_screen():
             if len(summary.strip()) < 3:
                 st.error("Not en az 3 karakter olmalı.")
             else:
-                r = call("POST", "/notes", json={"equipment_id": EQUIPMENT, "revision": rev, "summary": summary,
+                r = call("POST", "/notes", json={"equipment_id": equipment(), "revision": rev, "summary": summary,
                                                   "loto_steps": [s for s in steps.splitlines() if s.strip()]})
                 if not r.ok:
                     st.error(detail(r))
@@ -293,8 +318,11 @@ if "token" not in SS:
 with st.sidebar:
     st.markdown("### 🔒 RevLock RAG")
     st.markdown(chip(f"👤 {SS.username}", "info") + chip("Mühendis" if SS.role == "engineer" else "Teknisyen"), unsafe_allow_html=True)
-    st.caption(f"Ekipman: {EQUIPMENT}")
-    st.selectbox("Kılavuz revizyonu", [LATEST] + [m["revision"] for m in meta(SS.token)], key="rev_choice",
+    names = machines()
+    ids = list(names) or [DEFAULT_EQ]
+    st.selectbox("Makine", ids, index=ids.index(DEFAULT_EQ) if DEFAULT_EQ in ids else 0, key="eq", format_func=lambda i: names.get(i, i), on_change=switch_machine,
+                 help="Sorular yalnızca seçilen makinenin kılavuzundan cevaplanır.")
+    st.selectbox("Kılavuz revizyonu", [LATEST] + revisions(), key="rev_choice",
                  help="Cevap yalnızca seçilen revizyondan verilir. Boş bırakırsan en güncel aktif revizyon kullanılır.")
     st.divider()
     if st.button("Çıkış", use_container_width=True):

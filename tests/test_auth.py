@@ -203,7 +203,7 @@ def test_translate_needs_a_login_and_a_sensible_text(api):
 def test_meta_lists_manual_revisions_and_inputs_are_bounded(api):
     c, as_ = api
     assert c.get("/meta").status_code == 401
-    assert c.get("/meta", headers=as_("tech1")).json() == [{"equipment_id": "EQ1", "revision": "R1", "effective_date": "2017-09-01"}]
+    assert c.get("/meta", headers=as_("tech1")).json() == [{"equipment_id": "EQ1", "name": "EQ1", "examples": [], "revision": "R1", "effective_date": "2017-09-01"}]
     h = as_("tech1")
     assert c.post("/ask", headers=h, json={"query": "x" * 1001, "equipment_id": "EQ1"}).status_code == 422
     assert c.post("/ask", headers=h, json={"query": "", "equipment_id": "EQ1"}).status_code == 422

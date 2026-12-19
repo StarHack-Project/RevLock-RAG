@@ -1,4 +1,5 @@
 """FastAPI service. Run from the repo root:  uvicorn main:app --app-dir src/api --host 127.0.0.1 --port 8000"""
+import json
 import os
 import re
 import sys
@@ -23,6 +24,15 @@ import warm
 
 INDEX = Path(os.getenv("INDEX_DIR", "data/index"))
 base = retrieval.load(INDEX, embed_fn=ollama.embed)
+# data/index/equipment.json (written by build_index.py): {equipment_id: {"name", "lang", "hints", "examples"}}. A machine without an entry still works.
+EQUIP = json.loads((INDEX / "equipment.json").read_text(encoding="utf-8")) if (INDEX / "equipment.json").exists() else {}
+
+
+def machine(equipment_id):
+    """(name, hints, manual language) of a machine for the question translator and the answer translator."""
+    e = EQUIP.get(equipment_id, {})
+    legacy = equipment_id == "SINAMICS-G120C" and "name" not in e  # the project's first manual keeps its tuned wording
+    return (None if legacy else e.get("name", equipment_id)), e.get("hints", ""), e.get("lang", "en")
 _cache = {"mtime": None, "ret": base}
 app = FastAPI(title="RevLock RAG")
 
@@ -102,12 +112,13 @@ def health():
 
 @app.get("/meta")
 def meta(u=Depends(user)):
-    """Equipment and manual revisions the index holds, newest first: the UI offers these instead of a free text box."""
+    """Machines and manual revisions the index holds, newest first: the UI offers these instead of free text."""
     seen = {}
     for c in base.chunks:
         if c["source_type"] == "manual" and c["status"] == "active":
             seen[(c["equipment_id"], c["revision"])] = c["effective_date"]
-    rows = [{"equipment_id": e, "revision": r, "effective_date": d} for (e, r), d in seen.items()]
+    rows = [{"equipment_id": e, "name": EQUIP.get(e, {}).get("name", e), "examples": EQUIP.get(e, {}).get("examples", []),
+             "revision": r, "effective_date": d} for (e, r), d in seen.items()]
     return sorted(rows, key=lambda x: x["effective_date"], reverse=True)
 
 
@@ -124,7 +135,7 @@ def start_warmup():
     """Fill the translation cache in the background (WARM_CACHE=0 turns it off). Answers are unchanged; repeated codes just come back faster."""
     if os.getenv("WARM_CACHE", "1") != "0" and base.vecs is not None:
         eqs = sorted({c["equipment_id"] for c in base.chunks if c["source_type"] == "manual"})
-        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy)
+        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy, lang_of=lambda eq: machine(eq)[2])
 
 
 _jobs = {}  # job id -> {"user", "ts", "done", "result" | "error"}; in memory only, a job older than 30 min is dropped
@@ -132,8 +143,9 @@ _JOB_TTL = 1800
 
 
 def _run(a, u, **kw):
-    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
-                        tr_row=ollama.translate_row, back_row=ollama.back_row, **kw)
+    name, hints, lang = machine(a.equipment_id)
+    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, lambda q: ollama.translate(q, name, hints), user=u["username"],
+                        tr_row=ollama.translate_row, back_row=ollama.back_row, lang=lang, **kw)
 
 
 def _finish(job, a, u):
