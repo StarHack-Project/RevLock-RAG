@@ -1,0 +1,446 @@
+# Çeviri modeli karşılaştırması
+
+48 İngilizce kılavuz satırı + 4 Almanca satır
+
+| model | geçen satır | tekrar sorulan | süre (s) |
+|---|---|---|---|
+| qwen2.5:7b | 50/52 | 10 | 46 |
+| translategemma:4b | 48/52 | 4 | 27 |
+| qwen2.5:7b+translategemma:4b | 51/52 | 8 | 68 |
+| translategemma:4b+qwen2.5:7b | 51/52 | 4 | 71 |
+
+## qwen2.5:7b
+
+- Restore the factory settings (without safety functions)
+  - Fabrika ayarlarını (güvenlik fonksiyonları olmadan) geri yükle
+- Restore the factory inverter settings
+  - Fabrika invertör ayarlarını geri yükle
+- Procedure with STARTER
+  - BAŞLATICI İLE YÖNTEM
+- Proceed as follows to reset the inverter to factory settings:
+  - Inverteri fabrika ayarlarına geri yüklemek için aşağıdaki adımları izleyin:
+- Select your drive.
+  - Sürücüyü seçin.
+- Go online.
+  - Online ol.
+- Open "Drive Navigator".
+  - "Drive Navigator" aç.
+- Select the "Commissioning" button.
+  - "Commissioning" düğmesini seçin.
+- Press the "Factory setting" button.
+  - "Factory setting" düğmesini basın.
+- Safe Torque Off (STO) safety function
+  - Güvenlik Torque Kapatma (STO) güvenlik fonksiyonu
+- The operating instructions describe how to commission the STO safety function as basic function for control via a fail-safe digital input.
+  - İşletim talimatları, STO güvenlik fonksiyonunun güvenli digital giriş üzerinden kontrol edilmesi için nasıl devreye alınacağını açıklıyor.
+- A description of all the safety functions is provided in the "Safety Integrated" Function Manual:
+  - Tüm güvenlik fonksiyonlarının açıklaması "Safety Integrated" Fonksiyon Talimatinde verilmiştir:
+- The basic functions and the extended functions
+  - Temel fonksiyonlar ve genişletilmiş fonksiyonlar
+- Controlling safety functions via PROFIsafe
+  - Güvenlik fonksiyonlarının PROFIsafe üzerinden kontrolü
+- Overview of the manuals (Page 459)
+  - Talimatların genel bakışı (Sayfa 459)
+- Function description
+  - Fonksiyon açıklaması
+- What is the effect of the STO safety function?
+  - STO güvenlik fonksiyonunun etkisi nedir?
+- The inverter with active STO function prevents energy supply to the motor. The motor can no longer generate torque on the motor shaft.
+  - Aktif STO fonksiyonlu invertör, motor için enerji beslemesini engeller. Motor artık motor ekseninde tork üretemez.
+- List of alarms and faults
+  - Alarm ve arıza listesi
+- Axxxxx Alarm
+  - Axxxxx Alarm
+- Fyyyyy: Fault
+  - Hata: Hata
+- Table 8-8 The most important alarms and faults
+  - Tablo 8-8 En önemli alarmlar ve hatalar
+- Number Cause Remedy
+  - Numara Sebep Çözüm
+- F01000 Internal software error Replace the inverter.
+  - F01000 İç yazılım hatası. Invertörü değiştirin.
+- F01001 FloatingPoint exception Switch off the inverter and switch on again F01015 Internal software error Upgrade firmware or contact technical support.
+  - F01001 Ondalık hatası Kapatın invertörü ve tekrar açın F01015 İç yazılım hata Güncellemek için firmware'yı güncelleyin veya teknik destek ile iletişime geçin.
+- F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.
+  - **(geçemedi, kaynak dilde kalır)**
+- once
+  - Bir kez
+- List of alarms and faults
+  - Alarmlar ve hatalar listesi
+- Number Cause Remedy
+  - Numara Sebep Çözüm
+- A07991 Motor data identification activated Switch on the motor and identify the motor data.
+  - A07991 Motor verisi tanımlama aktif Olay motorunu açın ve motor verilerini tanımlayın.
+- F08501 Setpoint timeout ● Check the PROFINET connection.
+  - F08501 Referans değeri zaman aşımı ● PROFINET bağlantınızı kontrol edin.
+- Set the controller to RUN mode.
+  - Kontrolü RUN moduna ayarlayın.
+- If the error occurs repeatedly, check the monitoring time set (p2044).
+  - Hata tekrarlanırsa, izleme zamanı ayarını (p2044) kontrol edin.
+- F08502 Monitoring time, sign-of-life ex‐ ● Check the PROFINET connection.
+  - F08502 İzleme süresi, hayatta kalmak sembolü - PROFINET bağlantısını kontrol edin.
+- pired
+  - geçti
+- F08510 Send configuration data not valid ● Check the PROFINET configuration A08511 Receive configuration data not valid
+  - F08510 Ayar verileri geçerli değil ● Şebeke PROFINET ayarlarını kontrol edin A08511 Ayar verileri geçerli değil
+- Replacing a converter with enabled safety function
+  - **(geçemedi, kaynak dilde kalır)**
+- Electric shock as a result of a residual charge in power components
+  - Besleme bileşenlerinde kalan yük nedeniyle elektrik şok
+- After the power supply has been switched off, it takes up to 5 min. until the capacitors in the inverter have discharged so that the remaining voltage is at a non-hazardous level.
+  - Güç beslemesinin kapatıldığını ve invertördeki kondansatörlerin 5 dakika kadar sürenin ardından gerilimin tehlikeli seviyeye ulaşmadan kurtulması gerekmektedir.
+- Death or serious injury can result when live parts are touched.
+  - Hayat veya ciddi yaralanma, canlı parçaların dokunduğu zaman meydana gelebilir.
+- Check that the inverter connections are in a no-voltage condition before you carry out any installation work.
+  - Kontrol edin ki invertör bağlantıları şebeke kondisyonunda olmaksızın herhangi bir montaj işi yapmadan önce.
+- Machine damage due to interchanged motor connecting cables
+  - Motor bağlama kabllarının yer değiştirilmesi nedeniyle makine hasarına neden olabilir.
+- The direction in which the motor rotates switches if you swap the two phases of the motor line.
+  - Motorun hareket yönünü değiştirirsiniz ki motorun fazlarını iki tane değiştirirseniz.
+- A motor running backwards may damage the machine or installation.
+  - Motorun ters yönde çalışması makineyi veya montajı hasarlı hale getirebilir.
+- Driven loads with only one permissible direction of rotation include certain saws.
+  - Tek yönlü dönen yükler belirli kesimler dahil olmak üzere bazı kesimler içerir.
+- Restrictions for special ambient conditions
+  - Özel çevre koşulları kısıtlamaları
+- Temperature reduction as a function of the installation altitude
+  - Montaj yüksekliğinin fonksiyonu olarak sıcaklık azalması
+- The permissible inverter ambient temperature is reduced above an installation altitude of 1000 m.
+  - 1000 m'den yükseklikte montaj için izin verilen invertör çevre sıcaklığı azalır.
+- Schalten Sie den Umrichter aus und warten Sie fünf Minuten.
+  - Umrichteri kapatın ve beş dakika bekleyin.
+- Prüfen Sie die Netzspannung (p0210) vor dem Einschalten.
+  - Einschalten önce şebekeden spanningi (p0210) kontrol edin.
+- Der Motor darf nicht länger als 10 s im Stillstand betrieben werden.
+  - Motor döngüstürülmede en fazla 10 saniye içinde çalıştırılamaz.
+- Ziehen Sie die Klemmen mit 0,5 Nm fest.
+  - Klemmaları 0,5 Nm sıkıca çekin.
+- ❌ `F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.` → "F01018 Şebeke açılışı iptal edildi. Inverter'in beslemesini kapatın ve tekrar açın.": boş çıktı
+- ❌ `Replacing a converter with enabled safety function` → "Enabled safety functionlu bir converter değiştirin ['a08511']": boş çıktı
+
+## translategemma:4b
+
+- Restore the factory settings (without safety functions)
+  - Fabrika ayarlarına geri dön (güvenlik özelliklerini devre dışı bırakarak)
+- Restore the factory inverter settings
+  - **(geçemedi, kaynak dilde kalır)**
+- Procedure with STARTER
+  - STARTER ile ilgili prosedür
+- Proceed as follows to reset the inverter to factory settings:
+  - **(geçemedi, kaynak dilde kalır)**
+- Select your drive.
+  - İsteğinizi belirtin.
+- Go online.
+  - Çevrimiçi olun.
+- Open "Drive Navigator".
+  - "Drive Navigator" bölümünü açın.
+- Select the "Commissioning" button.
+  - "Commissioning" düğmesini seçin.
+- Press the "Factory setting" button.
+  - "Factory setting" düğmesine basın.
+- Safe Torque Off (STO) safety function
+  - Güvenli Tork Kapatma (STO) güvenlik fonksiyonu
+- The operating instructions describe how to commission the STO safety function as basic function for control via a fail-safe digital input.
+  - **(geçemedi, kaynak dilde kalır)**
+- A description of all the safety functions is provided in the "Safety Integrated" Function Manual:
+  - Tüm güvenlik fonksiyonlarının açıklaması, "Safety Integrated" Fonksiyonel El Kitabında yer almaktadır:
+- The basic functions and the extended functions
+  - Temel işlevler ve gelişmiş işlevler
+- Controlling safety functions via PROFIsafe
+  - PROFIsafe üzerinden güvenlik fonksiyonlarının kontrolü
+- Overview of the manuals (Page 459)
+  - El kılavuzlarının genel bakışı (459. sayfa)
+- Function description
+  - Fonksiyon açıklaması
+- What is the effect of the STO safety function?
+  - STO güvenlik fonksiyonunun etkisi nedir?
+- The inverter with active STO function prevents energy supply to the motor. The motor can no longer generate torque on the motor shaft.
+  - Aktif STO fonksiyonuyla çalışan invertör, motorun enerji alımını engeller. Bu durumda motor, motor şaftında artık tork üretemez.
+- List of alarms and faults
+  - Alarmların ve arızaların listesi
+- Axxxxx Alarm
+  - Axxxxx Alarmı
+- Fyyyyy: Fault
+  - Fyyyyy: Arıza
+- Table 8-8 The most important alarms and faults
+  - Tablo 8-8: En önemli uyarılar ve arızalar
+- Number Cause Remedy
+  - Numara Nedeni Çözüm
+- F01000 Internal software error Replace the inverter.
+  - F01000: İç yazılım hatası. İnvertörü değiştirin.
+- F01001 FloatingPoint exception Switch off the inverter and switch on again F01015 Internal software error Upgrade firmware or contact technical support.
+  - F01001 Ondalık sayı hatası: İnvertörü kapatın ve tekrar açın. F01015 İç yazılım hatası: Yazılımı güncelleyin veya teknik destek ile iletişime geçin.
+- F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.
+  - **(geçemedi, kaynak dilde kalır)**
+- once
+  - bir kez
+- List of alarms and faults
+  - Alarmların ve arızaların listesi
+- Number Cause Remedy
+  - Numara Nedeni Çözüm
+- A07991 Motor data identification activated Switch on the motor and identify the motor data.
+  - A07991 Motor verilerini tanımlama: Motoru açın ve motorun verilerini belirleyin.
+- F08501 Setpoint timeout ● Check the PROFINET connection.
+  - F08501 Hedef Değeri Zaman Aşımı ● PROFINET bağlantısını kontrol edin.
+- Set the controller to RUN mode.
+  - Kontrol cihazını "Çalışma" moduna ayarlayın.
+- If the error occurs repeatedly, check the monitoring time set (p2044).
+  - Eğer hata tekrar tekrar meydana geliyorsa, izleme süresini (P2044) kontrol edin.
+- F08502 Monitoring time, sign-of-life ex‐ ● Check the PROFINET connection.
+  - F08502 İzleme süresi, hayati belirtilerin kontrolü ● PROFINET bağlantısını kontrol edin.
+- pired
+  - döşenmiş
+- F08510 Send configuration data not valid ● Check the PROFINET configuration A08511 Receive configuration data not valid
+  - F08510: Gönderilen yapılandırma verisi geçersiz ● PROFINET yapılandırmasını kontrol edin A08511: Alınan yapılandırma verisi geçersiz
+- Replacing a converter with enabled safety function
+  - Güvenlik fonksiyonu etkinleştirilmiş bir dönüştürücü yerine geçirme
+- Electric shock as a result of a residual charge in power components
+  - Güç elemanlarında kalan bir yük nedeniyle elektrik çarpması
+- After the power supply has been switched off, it takes up to 5 min. until the capacitors in the inverter have discharged so that the remaining voltage is at a non-hazardous level.
+  - Güç kaynağı kapatıldıktan sonra, inverterdeki kapasitörlerin boşalması ve gerilimin güvenli bir seviyeye düşmesi için yaklaşık 5 dakika geçmesi gerekir.
+- Death or serious injury can result when live parts are touched.
+  - Canlı parçalara dokunmak, ölüm veya ciddi yaralanmalara yol açabilir.
+- Check that the inverter connections are in a no-voltage condition before you carry out any installation work.
+  - Herhangi bir kurulum işlemi yapmadan önce, invertör bağlantılarının voltaj olmadığını kontrol edin.
+- Machine damage due to interchanged motor connecting cables
+  - Motor bağlantı kablalarının karıştırılması sonucu makinede meydana gelen hasar.
+- The direction in which the motor rotates switches if you swap the two phases of the motor line.
+  - Motorun dönme yönü, motor kablosundaki iki fazın yer değiştirmesi durumunda değişir.
+- A motor running backwards may damage the machine or installation.
+  - Bir motorun ters yönde çalışması, makineyi veya kurulumu hasar verebilir.
+- Driven loads with only one permissible direction of rotation include certain saws.
+  - Tek yönlü dönme yönüne sahip, yalnızca belirli testerelerin kullanıldığı yükler.
+- Restrictions for special ambient conditions
+  - Özel ortam koşulları için kısıtlamalar
+- Temperature reduction as a function of the installation altitude
+  - Kurulum yüksekliğine bağlı olarak sıcaklık düşüşü
+- The permissible inverter ambient temperature is reduced above an installation altitude of 1000 m.
+  - İnverterin çalışabileceği izin verilen ortam sıcaklığı, 1000 metre yükseklikteki kurulumlar için düşürülür.
+- Schalten Sie den Umrichter aus und warten Sie fünf Minuten.
+  - Trafo'yu kapatın ve beş dakika bekleyin.
+- Prüfen Sie die Netzspannung (p0210) vor dem Einschalten.
+  - Cihazı çalıştırmadan önce, ağ gerilimini (p0210) kontrol edin.
+- Der Motor darf nicht länger als 10 s im Stillstand betrieben werden.
+  - Motor, çalışırken 10 saniyeden fazla durdurulamaz.
+- Ziehen Sie die Klemmen mit 0,5 Nm fest.
+  - Klemaları 0,5 Nm tork ile sıkın.
+- ❌ `Restore the factory inverter settings` → 'Fabrika ayarlarına geri dönün.': boş çıktı
+- ❌ `Proceed as follows to reset the inverter to factory settings:` → 'Fabrika ayarlarına geri dönmek için aşağıdaki adımları izleyin:': boş çıktı
+- ❌ `The operating instructions describe how to commission the STO safety function as basic function for control via a fail-safe digital input.` → 'Çalışma talimatları, STO güvenlik fonksiyonunun, güvenli bir dijital giriş yoluyla kontrol için temel bir fonksiyon olarak nasıl etkinleştirileceğini açıklamaktadır.': boş çıktı
+- ❌ `F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.` → "F01018 Güçleme işlemi başarısız oldu (1'den fazla). İnvertörün güç kaynağını kapatın ve tekrar açın.": boş çıktı
+
+## qwen2.5:7b+translategemma:4b
+
+- Restore the factory settings (without safety functions)
+  - Fabrika ayarlarını (güvenlik fonksiyonları olmadan) geri yükle
+- Restore the factory inverter settings
+  - Fabrika invertör ayarlarını geri yükle
+- Procedure with STARTER
+  - BAŞLATICI İLE YÖNTEM
+- Proceed as follows to reset the inverter to factory settings:
+  - Inverteri fabrika ayarlarına geri yüklemek için aşağıdaki adımları izleyin:
+- Select your drive.
+  - Sürücüyü seçin.
+- Go online.
+  - Online olun.
+- Open "Drive Navigator".
+  - "Drive Navigator" aç.
+- Select the "Commissioning" button.
+  - "Commissioning" düğmesini seçin.
+- Press the "Factory setting" button.
+  - "Factory setting" düğmesini basın.
+- Safe Torque Off (STO) safety function
+  - Güvenlik Torque Off (STO) güvenlik fonksiyonu
+- The operating instructions describe how to commission the STO safety function as basic function for control via a fail-safe digital input.
+  - İşletim talimatlari, STO güvenlik fonksiyonunun temel fonksiyonu olarak güvenli digital giriş üzerinden kontrol edilmesi konusunda nasıl devreye alınacağını açıklıyor.
+- A description of all the safety functions is provided in the "Safety Integrated" Function Manual:
+  - Tüm güvenlik fonksiyonlarının açıklaması "Safety Integrated" Fonksiyon Talimatinde verilmiştir:
+- The basic functions and the extended functions
+  - Temel fonksiyonlar ve genişletilmiş fonksiyonlar
+- Controlling safety functions via PROFIsafe
+  - Güvenlik fonksiyonlarının PROFIsafe üzerinden kontrolü
+- Overview of the manuals (Page 459)
+  - Talimatlardaki genel bakış (Sayfa 459)
+- Function description
+  - Fonksiyon açıklaması
+- What is the effect of the STO safety function?
+  - STO güvenlik fonksiyonunun etkisi nedir?
+- The inverter with active STO function prevents energy supply to the motor. The motor can no longer generate torque on the motor shaft.
+  - Aktif STO fonksiyonlu invertör, motor için enerji beslemesini engeller. Motor artık motor ekseninde tork üretemez.
+- List of alarms and faults
+  - Alarm ve arıza listesi
+- Axxxxx Alarm
+  - Axxxxx Alarm
+- Fyyyyy: Fault
+  - Hata: Hata
+- Table 8-8 The most important alarms and faults
+  - Tablo 8-8 En önemli alarmlar ve hatalar
+- Number Cause Remedy
+  - Numara Sebep Çözüm
+- F01000 Internal software error Replace the inverter.
+  - F01000 İç yazılım hatası. Invertörü değiştirin.
+- F01001 FloatingPoint exception Switch off the inverter and switch on again F01015 Internal software error Upgrade firmware or contact technical support.
+  - F01001 Ondalık sayı hatası: İnvertörü kapatın ve tekrar açın. F01015 İç yazılım hatası: Yazılımı güncelleyin veya teknik destek ile iletişime geçin.
+- F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.
+  - **(geçemedi, kaynak dilde kalır)**
+- once
+  - bir kez
+- List of alarms and faults
+  - Alarmlar ve hatalar listesi
+- Number Cause Remedy
+  - Numara Sebep Çözüm
+- A07991 Motor data identification activated Switch on the motor and identify the motor data.
+  - A07991 Motor verisi tanımlama aktif Olay motorunu açın ve motor verilerini tanımlayın.
+- F08501 Setpoint timeout ● Check the PROFINET connection.
+  - F08501 Referans değeri zaman aşımı ● PROFINET bağlantınızı kontrol edin.
+- Set the controller to RUN mode.
+  - Kontrolü RUN moduna ayarlayın.
+- If the error occurs repeatedly, check the monitoring time set (p2044).
+  - Hata tekrarlanırsa, izleme zamanı ayarını (p2044) kontrol edin.
+- F08502 Monitoring time, sign-of-life ex‐ ● Check the PROFINET connection.
+  - F08502 İzleme süresi, hayatta kalmak sembolü - PROFINET bağlantısını kontrol edin.
+- pired
+  - erdi
+- F08510 Send configuration data not valid ● Check the PROFINET configuration A08511 Receive configuration data not valid
+  - F08510 Gönderilen yapılandırma verileri geçerli değil ● Şebekede PROFINET yapılandırmasını kontrol edin A08511 Alınan yapılandırma verileri geçerli değil
+- Replacing a converter with enabled safety function
+  - Güvenlik fonksiyonu etkin olan bir dönüştürücü değiştirme
+- Electric shock as a result of a residual charge in power components
+  - Elektrik şok, güç bileşenlerinde kalan yükten kaynaklanabilir
+- After the power supply has been switched off, it takes up to 5 min. until the capacitors in the inverter have discharged so that the remaining voltage is at a non-hazardous level.
+  - Güç beslemesini kapatıncaya kadar, invertördeki kondansatörler 5 dakika kadar sürebilir ve kalan gerilim tehlikeli bir seviyeye indirilir.
+- Death or serious injury can result when live parts are touched.
+  - Canlı parçaların dokunduğu durumda ölüm veya ciddi yaralanma olabilir.
+- Check that the inverter connections are in a no-voltage condition before you carry out any installation work.
+  - Inverter bağlantıları şebeke kondisyonunda olmadığını kontrol edin önceki her kurulum işi yapmadan.
+- Machine damage due to interchanged motor connecting cables
+  - Motor bağlama kabllarının yer değiştirilmesi nedeniyle makine hasarına neden olabilir.
+- The direction in which the motor rotates switches if you swap the two phases of the motor line.
+  - Motorun yönünü iki fazı değiştirirseniz motorun dönme yönü değişir.
+- A motor running backwards may damage the machine or installation.
+  - Motorun ters yönde çalışması makineyi veya kurulumu hasar vermesine neden olabilir.
+- Driven loads with only one permissible direction of rotation include certain saws.
+  - Tek yönlü çalışma izni olan sürülen yükler belirli kesimler dahil olmak üzere bazı kesimlerdir.
+- Restrictions for special ambient conditions
+  - Özel çevre koşulları kısıtlamaları
+- Temperature reduction as a function of the installation altitude
+  - Kurulum yüksekliğinin fonksiyonu olarak sıcaklık azalması
+- The permissible inverter ambient temperature is reduced above an installation altitude of 1000 m.
+  - Kurulum yüksekliği 1000 m'den fazla olursa izin verilen invertör çevre sıcaklığı azalır.
+- Schalten Sie den Umrichter aus und warten Sie fünf Minuten.
+  - Umrichteri kapatın ve beş dakika bekleyin.
+- Prüfen Sie die Netzspannung (p0210) vor dem Einschalten.
+  - Einschalten önce şebekeden spanningi (p0210) kontrol edin.
+- Der Motor darf nicht länger als 10 s im Stillstand betrieben werden.
+  - Motor döngüstürülmede en fazla 10 saniye içinde çalıştırılamaz.
+- Ziehen Sie die Klemmen mit 0,5 Nm fest.
+  - Klemmaları 0,5 Nm sıkıca çekin.
+- ❌ `F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.` → "F01018 Güçleme işlemi başarısız oldu (1'den fazla). İnvertörün güç kaynağını kapatın ve tekrar açın.": parantez sayısı farklı (kesik çeviri?)
+
+## translategemma:4b+qwen2.5:7b
+
+- Restore the factory settings (without safety functions)
+  - Fabrika ayarlarına geri dön (güvenlik özelliklerini devre dışı bırakarak)
+- Restore the factory inverter settings
+  - Fabrika invertör ayarlarını geri yükle
+- Procedure with STARTER
+  - STARTER ile ilgili prosedür
+- Proceed as follows to reset the inverter to factory settings:
+  - Invertörü fabrika ayarlarına sıfırlamak için aşağıdaki adımları uygulayın:
+- Select your drive.
+  - İsteğinizi belirtin.
+- Go online.
+  - Çevrimiçi olun.
+- Open "Drive Navigator".
+  - "Drive Navigator" bölümünü açın.
+- Select the "Commissioning" button.
+  - "Commissioning" düğmesini seçin.
+- Press the "Factory setting" button.
+  - "Factory setting" düğmesine basın.
+- Safe Torque Off (STO) safety function
+  - Güvenli Tork Kapatma (STO) güvenlik fonksiyonu
+- The operating instructions describe how to commission the STO safety function as basic function for control via a fail-safe digital input.
+  - İşletme talimatları, güvenlik fonksiyonu olan STO'nun güvenli digital giriş üzerinden kontrol için nasıl devreye alınacağını açıklıyor.
+- A description of all the safety functions is provided in the "Safety Integrated" Function Manual:
+  - Tüm güvenlik fonksiyonlarının açıklaması, "Safety Integrated" Fonksiyonel El Kitabında yer almaktadır:
+- The basic functions and the extended functions
+  - Temel işlevler ve gelişmiş işlevler
+- Controlling safety functions via PROFIsafe
+  - PROFIsafe üzerinden güvenlik fonksiyonlarının kontrolü
+- Overview of the manuals (Page 459)
+  - El kılavuzlarının genel bakışı (459. sayfa)
+- Function description
+  - Fonksiyon açıklaması
+- What is the effect of the STO safety function?
+  - STO güvenlik fonksiyonunun etkisi nedir?
+- The inverter with active STO function prevents energy supply to the motor. The motor can no longer generate torque on the motor shaft.
+  - Aktif STO fonksiyonuyla çalışan invertör, motorun enerji alımını engeller. Bu durumda motor, motor şaftında artık tork üretemez.
+- List of alarms and faults
+  - Alarmların ve arızaların listesi
+- Axxxxx Alarm
+  - Axxxxx Alarmı
+- Fyyyyy: Fault
+  - Fyyyyy: Arıza
+- Table 8-8 The most important alarms and faults
+  - Tablo 8-8: En önemli uyarılar ve arızalar
+- Number Cause Remedy
+  - Numara Nedeni Çözüm
+- F01000 Internal software error Replace the inverter.
+  - F01000: İç yazılım hatası. İnvertörü değiştirin.
+- F01001 FloatingPoint exception Switch off the inverter and switch on again F01015 Internal software error Upgrade firmware or contact technical support.
+  - F01001 Ondalık sayı hatası: İnvertörü kapatın ve tekrar açın. F01015 İç yazılım hatası: Yazılımı güncelleyin veya teknik destek ile iletişime geçin.
+- F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.
+  - **(geçemedi, kaynak dilde kalır)**
+- once
+  - bir kez
+- List of alarms and faults
+  - Alarmların ve arızaların listesi
+- Number Cause Remedy
+  - Numara Nedeni Çözüm
+- A07991 Motor data identification activated Switch on the motor and identify the motor data.
+  - A07991 Motor verilerini tanımlama: Motoru açın ve motorun verilerini belirleyin.
+- F08501 Setpoint timeout ● Check the PROFINET connection.
+  - F08501 Hedef Değeri Zaman Aşımı ● PROFINET bağlantısını kontrol edin.
+- Set the controller to RUN mode.
+  - Kontrol cihazını "Çalışma" moduna ayarlayın.
+- If the error occurs repeatedly, check the monitoring time set (p2044).
+  - Eğer hata tekrar tekrar meydana geliyorsa, izleme süresini (P2044) kontrol edin.
+- F08502 Monitoring time, sign-of-life ex‐ ● Check the PROFINET connection.
+  - F08502 İzleme süresi, hayati belirtilerin kontrolü ● PROFINET bağlantısını kontrol edin.
+- pired
+  - döşenmiş
+- F08510 Send configuration data not valid ● Check the PROFINET configuration A08511 Receive configuration data not valid
+  - F08510: Gönderilen yapılandırma verisi geçersiz ● PROFINET yapılandırmasını kontrol edin A08511: Alınan yapılandırma verisi geçersiz
+- Replacing a converter with enabled safety function
+  - Güvenlik fonksiyonu etkinleştirilmiş bir dönüştürücü yerine geçirme
+- Electric shock as a result of a residual charge in power components
+  - Güç elemanlarında kalan bir yük nedeniyle elektrik çarpması
+- After the power supply has been switched off, it takes up to 5 min. until the capacitors in the inverter have discharged so that the remaining voltage is at a non-hazardous level.
+  - Güç kaynağı kapatıldıktan sonra, inverterdeki kapasitörlerin boşalması ve gerilimin güvenli bir seviyeye düşmesi için yaklaşık 5 dakika geçmesi gerekir.
+- Death or serious injury can result when live parts are touched.
+  - Canlı parçalara dokunmak, ölüm veya ciddi yaralanmalara yol açabilir.
+- Check that the inverter connections are in a no-voltage condition before you carry out any installation work.
+  - Herhangi bir kurulum işlemi yapmadan önce, invertör bağlantılarının voltaj olmadığını kontrol edin.
+- Machine damage due to interchanged motor connecting cables
+  - Motor bağlantı kablalarının karıştırılması sonucu makinede meydana gelen hasar.
+- The direction in which the motor rotates switches if you swap the two phases of the motor line.
+  - Motorun dönme yönü, motor kablosundaki iki fazın yer değiştirmesi durumunda değişir.
+- A motor running backwards may damage the machine or installation.
+  - Bir motorun ters yönde çalışması, makineyi veya kurulumu hasar verebilir.
+- Driven loads with only one permissible direction of rotation include certain saws.
+  - Tek yönlü dönme yönüne sahip, yalnızca belirli testerelerin kullanıldığı yükler.
+- Restrictions for special ambient conditions
+  - Özel ortam koşulları için kısıtlamalar
+- Temperature reduction as a function of the installation altitude
+  - Kurulum yüksekliğine bağlı olarak sıcaklık düşüşü
+- The permissible inverter ambient temperature is reduced above an installation altitude of 1000 m.
+  - İnverterin çalışabileceği izin verilen ortam sıcaklığı, 1000 metre yükseklikteki kurulumlar için düşürülür.
+- Schalten Sie den Umrichter aus und warten Sie fünf Minuten.
+  - Trafo'yu kapatın ve beş dakika bekleyin.
+- Prüfen Sie die Netzspannung (p0210) vor dem Einschalten.
+  - Cihazı çalıştırmadan önce, ağ gerilimini (p0210) kontrol edin.
+- Der Motor darf nicht länger als 10 s im Stillstand betrieben werden.
+  - Motor, çalışırken 10 saniyeden fazla durdurulamaz.
+- Ziehen Sie die Klemmen mit 0,5 Nm fest.
+  - Klemaları 0,5 Nm tork ile sıkın.
+- ❌ `F01018 Power-up aborted more than 1. Switch off the inverter power supply and switch it on again.` → 'F01018 Şebeke açılışı iptal edildi. Yukarıdaki invertör beslemesini kapatın ve tekrar açın.': kod/sayı farkı: kaynakta ['1'] eksik, çeviride [] fazla

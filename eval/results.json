@@ -4,11 +4,11 @@
     "behavior_accuracy": 100.0,
     "abstention_accuracy": 100.0,
     "loto_trigger_recall": 100.0,
-    "answer_page_hit": 100.0,
+    "answer_page_hit": 77.8,
     "revision_lock_accuracy": 100.0,
-    "latency_ms_p50": 1145,
-    "latency_ms_p95": 5767,
-    "mode": "vectors+llm"
+    "latency_ms_p50": 409,
+    "latency_ms_p95": 9020,
+    "mode": "vectors"
   },
   "rows": [
     {
@@ -23,10 +23,9 @@
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        361,
-        362
+        361
       ],
-      "latency_ms": 5767
+      "latency_ms": 9020
     },
     {
       "id": "G02",
@@ -35,15 +34,14 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "In what condition does the inverter open during F01018 error and what should I do?",
-      "top_score": 0.677,
+      "search_query": "In what condition does the inverter open F01018 fault, and what should I do?",
+      "top_score": 0.686,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        361,
-        399
+        361
       ],
-      "latency_ms": 4887
+      "latency_ms": 634
     },
     {
       "id": "G03",
@@ -52,16 +50,14 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "What is the recommended procedure for the F01015 internal software error?",
-      "top_score": 0.649,
+      "search_query": "What is the recommended procedure for the F01015 internal software fault?",
+      "top_score": 0.653,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        361,
-        362,
-        366
+        361
       ],
-      "latency_ms": 1145
+      "latency_ms": 433
     },
     {
       "id": "G04",
@@ -70,15 +66,14 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "What settings are recommended for F30002 DC-link overvoltage error?",
-      "top_score": 0.653,
+      "search_query": "What settings are recommended for the DC-link overvoltage fault F30002?",
+      "top_score": 0.65,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        365,
-        366
+        365
       ],
-      "latency_ms": 1719
+      "latency_ms": 467
     },
     {
       "id": "G05",
@@ -87,16 +82,14 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "What is the factory setting for p0294 parameters?",
-      "top_score": 0.576,
+      "search_query": "What is the factory setting for p0294 parameter?",
+      "top_score": 0.566,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        209,
-        293,
-        300
+        293
       ],
-      "latency_ms": 1171
+      "latency_ms": 362
     },
     {
       "id": "G06",
@@ -105,16 +98,14 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "What should I check in F30001 overcurrent error?",
-      "top_score": 0.716,
+      "search_query": "What should I check in F30001 overcurrent fault?",
+      "top_score": 0.707,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        303,
-        365,
-        366
+        365
       ],
-      "latency_ms": 4346
+      "latency_ms": 376
     },
     {
       "id": "G07",
@@ -128,7 +119,7 @@
       "kind": "cosine",
       "reason": "id_not_in_evidence:F99999",
       "pages": [],
-      "latency_ms": 377
+      "latency_ms": 365
     },
     {
       "id": "G08",
@@ -137,8 +128,8 @@
       "ok": true,
       "page_hit": null,
       "revision_ok": true,
-      "search_query": "What are the solution steps for F77777 error?",
-      "top_score": 0.578,
+      "search_query": "What are the solution steps for the F77777 fault?",
+      "top_score": 0.583,
       "kind": "cosine",
       "reason": "id_not_in_evidence:F77777",
       "pages": [],
@@ -154,9 +145,9 @@
       "search_query": "What is the sales price of this inverter in Turkey?",
       "top_score": 0.566,
       "kind": "cosine",
-      "reason": "llm_refused",
+      "reason": "no_matching_passage:0.03",
       "pages": [],
-      "latency_ms": 875
+      "latency_ms": 485
     },
     {
       "id": "G10",
@@ -165,16 +156,15 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "How do I replace the backup on the memory card of the faulty inverter?",
-      "top_score": 0.769,
+      "search_query": "How do I replace the faulty inverter with the backup on the memory card?",
+      "top_score": 0.776,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
         373,
-        394,
-        396
+        394
       ],
-      "latency_ms": 405
+      "latency_ms": 415
     },
     {
       "id": "G11",
@@ -183,52 +173,50 @@
       "ok": true,
       "page_hit": false,
       "revision_ok": true,
-      "search_query": "Is it safe to touch terminals shortly after power is shut off?",
-      "top_score": 0.606,
+      "search_query": "Is it safe to touch the terminals immediately after power off?",
+      "top_score": 0.616,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
         84,
         86,
-        216
+        106
       ],
-      "latency_ms": 331
+      "latency_ms": 320
     },
     {
       "id": "G12",
       "expected": "answer",
       "got": "answer",
       "ok": true,
-      "page_hit": true,
+      "page_hit": false,
       "revision_ok": true,
-      "search_query": "How do I reset the inverter factory settings (excluding security functions)?",
-      "top_score": 0.786,
+      "search_query": "How do I reset the inverter to factory settings (excluding safety functions)?",
+      "top_score": 0.788,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
         151,
-        153,
-        155
+        152
       ],
-      "latency_ms": 4335
+      "latency_ms": 401
     },
     {
       "id": "G13",
       "expected": "answer",
       "got": "answer",
       "ok": true,
-      "page_hit": true,
+      "page_hit": false,
       "revision_ok": true,
       "search_query": "What is the STO (Safe Torque Off) safety function and how does it work?",
       "top_score": 0.751,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        215,
         216,
         217
       ],
-      "latency_ms": 5169
+      "latency_ms": 455
     },
     {
       "id": "G14",
@@ -237,15 +225,17 @@
       "ok": true,
       "page_hit": true,
       "revision_ok": true,
-      "search_query": "What are the constraints for inverter at high ambient temperature or altitude?",
-      "top_score": 0.732,
+      "search_query": "What restrictions are there for the inverter in terms of ambient temperature or altitude?",
+      "top_score": 0.769,
       "kind": "cosine",
       "reason": "ok",
       "pages": [
-        414,
-        415
+        415,
+        416,
+        417,
+        418
       ],
-      "latency_ms": 3289
+      "latency_ms": 409
     },
     {
       "id": "G15",
@@ -259,7 +249,7 @@
       "kind": "cosine",
       "reason": "low_score",
       "pages": [],
-      "latency_ms": 278
+      "latency_ms": 296
     },
     {
       "id": "G16",
@@ -268,8 +258,8 @@
       "ok": true,
       "page_hit": null,
       "revision_ok": true,
-      "search_query": "How many liters of hydraulic oil does a Toyota 8FBN forklift have?",
-      "top_score": 0.428,
+      "search_query": "What is the hydraulic oil capacity for the Toyota 8FBN forklift?",
+      "top_score": 0.427,
       "kind": "cosine",
       "reason": "low_score",
       "pages": [],
@@ -287,7 +277,7 @@
       "kind": "cosine",
       "reason": "low_score",
       "pages": [],
-      "latency_ms": 273
+      "latency_ms": 285
     }
   ]
 }
