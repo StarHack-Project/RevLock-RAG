@@ -17,6 +17,7 @@ import machine_profile  # noqa: E402
 import ollama  # noqa: E402
 import pipeline  # noqa: E402
 import retrieval  # noqa: E402
+import trans  # noqa: E402
 
 
 def pct(n, d):
@@ -33,6 +34,7 @@ def main(argv=None):
     ap.add_argument("--no-translate", action="store_true", help="search with the Turkish question as it is (for comparison)")
     ap.add_argument("--show", help="print the evidence chunks and the model answer for one golden id, e.g. G14")
     a = ap.parse_args(argv)
+    trans.LOG_LINES = a.translate_answers  # without a translator every answer line fails at once (TypeError), which is expected here and only floods the console
 
     pipeline.AUDIT = ROOT / "logs" / "eval_audit.jsonl"
     ret = retrieval.load(a.index, embed_fn=None if a.bm25_only else ollama.embed)

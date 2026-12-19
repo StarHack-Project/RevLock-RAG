@@ -30,7 +30,7 @@ Toplam 5–6 dakika; parça kaydı kısmı zaman yetmezse atlanır.
 
 - *"LLM neden cevap yazmıyor?"* Kılavuz cevabını kelime kelime kendi satırından veriyoruz; model yalnızca çeviri yapıyor ve çevrilen her satır kural tabanlı kontrolden (kod, sayı, yön, terim, ekran yazısı) geçmeden gösterilmiyor. Geçemeyen satır İngilizce kalıyor.
 - *"Kaç kullanıcıya ölçeklenir?"* Hedef fabrika başına yerel kurulum. Gerçek modelle eşzamanlı yük **ölçmedik**; sahte modelle 20 eşzamanlı kullanıcı API katmanında hatasız. Ölçeklenen şey makine ve kılavuz sayısı. (README "Ölçek ve hız" bölümü.)
-- *"Doğruluk?"* 17 soruluk altın sette davranış doğruluğu %100, sayfa isabeti %77,8; ayrı yazılmış Haas setinin gerçek modelli koşusunu henüz almadık, yalnızca BM25 modunda %88,5. Hangi soruların kaçtığı README'de yazılı.
+- *"Doğruluk?"* 17 soruluk altın sette davranış doğruluğu %100, sayfa isabeti %77,8; ayrı yazılmış Haas setinde (26 soru, gerçek model) %76,9. Kaçanlar temkinli yönde: 5 gereksiz kilit kartı, 1 çekimserlik; hangileri ve neden README'de tablo halinde. Bu sonuca göre kural ayarlamadık, çünkü set bağımsız kalmalı.
 - *"Başka kılavuz eklenir mi?"* Evet, tek komut: kod kalıpları ve ilgisiz-soru eşiği kılavuzdan öğrenilir. İki farklı üretici ile gösterdik (Siemens, Haas).
 
 ## Yedek ekran kaydı

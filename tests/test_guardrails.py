@@ -32,6 +32,8 @@ def test_loto_by_query_and_by_source():
     r = loto_gate("F30001 nedir?", [ch(loto=True, page=16)])
     assert r["required"] and r["pages"] == [16] and r["reasons"] == ["source_warning"]
     assert not loto_gate("F30001 nedir?", [ch()])["required"]
+    assert not loto_gate("Takım değiştiriciye takımı elle nasıl yüklerim?", [ch()])["required"]  # "değiştirici" is a noun (tool changer), not the verb
+    assert loto_gate("Takım değiştirmek için ne yapmalıyım?", [ch()])["required"]
 
 
 def test_abstain_when_no_evidence_or_low_score_or_code_missing():

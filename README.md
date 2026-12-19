@@ -141,7 +141,18 @@ Hata/alarm kodlarının ve parametrelerin Türkçesi API açılınca **arka plan
 python src/eval/run_eval.py --golden eval/heldout_haas.jsonl --out eval/heldout_results.json
 ```
 
-Geliştirme ortamında Ollama olmadığı için yalnızca **BM25 modu** koşturuldu (`--bm25-only`: sorunun elle yazılmış İngilizce hali aranır, vektör ve model yok). Sonuç: 26 sorunun 23'ü beklenen davranışı verdi (%88,5); konu dışı 6/6 reddedildi; 2 LOTO sorusu yakalandı; cevaplı 18 sorunun 13'ünde beklenen sayfa getirildi (%72,2). Bu koşu bir hatayı ortaya çıkardı: vektörler yokken konu dışı sorular Haas kılavuzundan rastgele sayfalarla cevaplanıyordu; BM25 modunda bölüm cevapları için daha sıkı bir kapsama eşiği eklendi (`MIN_COVERAGE_BM25`) ve bu eşik o 6 konu dışı soruda ve ilgisiz sözcüklerle denenen sorularda ayarlandı. Bedeli: bir gerçek soru (H02) artık reddediliyor. Vektörlü ve modelli sonuç ekibin makinesinde alınmadı; bu satır koşulup doldurulacak.
+**Gerçek modelli koşu (19 Aralık, ekibin makinesi, translategemma:4b + bge-m3, vektörlü):** 26 sorunun 20'si beklenen davranışı verdi (**%76,9**); konu dışı 6/6 reddedildi; 2 LOTO sorusundan 1'i yakalandı; cevaplı 18 sorunun 14'ünde beklenen sayfa getirildi (%77,8); revizyon kilidi %100; gecikme ortancası 253 ms, p95 1,39 sn (`eval/heldout_results.json`). Kaçan 6 soru:
+
+| Soru | Beklenen | Sonuç | Neden |
+|---|---|---|---|
+| H08, H12, H14 (simge ve amaç soruları) | cevap | kilit kartı | getirilen sayfalarda kılavuzun kendi uyarı metni var ("High Voltage" simge sayfası, "remove power"); kapı kaynak uyarısına bakıyor ve bilgi sorusunu ayırt etmiyor |
+| H07, H10 (takım değiştirici) | cevap | kilit kartı | "değiştirici" (changer) kelimesindeki "değiştir" kökü fiil sanıldı: **hata**, ölçümden sonra düzeltildi (`loto_gate.py`, `değiştir(?!ici)`); aşağıdaki rakamlar düzeltmeden önceki ölçümdür |
+| H07 | cevap | yanlış sayfalar | soru çevirisi "takım değiştirici"yi "pressure-reducing valve" yaptı |
+| H26 (sigorta değiştirme) | kilit kartı | çekimserlik | kılavuzda yeterli kanıt bulunamadı (skor 0,526); adım gösterilmedi |
+
+Sapmaların hepsi temkinli yönde (gereksiz kilit kartı ya da cevap vermeme); bu sette kilitsiz geçen riskli soru yok, ama yalnızca 2 LOTO sorusu var, bu yüzden bu bir güvence değil bir gözlemdir. Sonuçlara göre eşik ya da kural **ayarlanmadı** (yukarıdaki tek hata düzeltmesi dışında): ayarlarsak set bağımsız olmaktan çıkar; düzeltmeyi yeni sorularla yeniden ölçmek gerekir.
+
+Daha önce, Ollama olmadan, yalnızca **BM25 modu** koşulmuştu (`--bm25-only`: sorunun elle yazılmış İngilizce hali aranır): 23/26 (%88,5). Bu sayı sistemin doğruluğu **değildir** (elle yazılmış sorularla alındı); yukarıdaki gerçek modelli sonuç geçerlidir. O koşu bir hatayı ortaya çıkarmıştı: vektörler yokken konu dışı sorular Haas kılavuzundan rastgele sayfalarla cevaplanıyordu; BM25 modunda bölüm cevapları için daha sıkı bir kapsama eşiği eklendi (`MIN_COVERAGE_BM25`; bu eşik o 6 konu dışı soruda ayarlandı, bu yüzden BM25 modundaki %100 çekimserlik iyimserdir). Bedeli: bir gerçek soru (H02) BM25 modunda reddediliyor.
 
 Çeviri: 52 kılavuz satırında (48 İngilizce, 4 Almanca) translategemma:4b kontrolleri 47 satırda geçti, 5 satır kaynak dilde bırakıldı (`eval/tr_compare.md`; yalnızca tek model ölçüldü, başka modelle kıyas bu dosyada yok). Hız için geri-çeviri doğrulaması kaldırıldı; satır kontrolleri kural tabanlıdır (kod/sayı, yön, terim, ekran yazısı).
 
@@ -156,6 +167,8 @@ Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngili
 ### Bilinen sınırlar
 
 - Altın set geliştirme sırasında şekillendi (bağımsız set yukarıda); sayfa isabeti birkaç soruda beklenen sayfa etiketinin dar olmasından da etkilenir.
+- **Kilit kartı bilgi sorularında da çıkar:** kılavuz sayfasında uyarı metni geçiyorsa (örneğin simge sayfaları) "bu simge ne demek" sorusu da onay ister. Bağımsız sette cevaplı 18 sorunun 3'ünde bu yüzden, 2'sinde "değiştirici" kelimesi yüzünden (düzeltildi) çıktı. Temkinli yönde bir hata, ama gereksiz onay teknisyeni yorar.
+- **Soru çevirisi terimi karıştırabilir:** "takım değiştirici" bir soruda "pressure-reducing valve" oldu ve yanlış sayfalar geldi. Soru için terim sözlüğü yok (cevap satırları için var).
 - **Cevap kalitesi ölçülmedi.** Çeviri otomatik kontrollerden geçer ama kontroller her anlam hatasını yakalayamaz. Bu yüzden orijinal İngilizce satır her cevapta gösterilir.
 - Bölüm cevaplarında arama bazen soruyla ilgili ama sorunun tam cevabı olmayan bir bölümü getirir; bölüm bazen adım ortasından başlar.
 - Parça kontrolü yalnızca kanıt sayfasında yazılı parça numaralarına bakar. "Uyuşuyor", kayıtlı modelin sayfada geçtiği anlamına gelir; sayfa birden çok modeli listeliyorsa bu yanlış güven verebilir. Sipariş numarası olmayan kayıtlar ("2021 model, M4") karşılaştırılmaz, yalnızca gösterilir. Kayıtların doğruluğu onaylayan mühendise bağlıdır.
@@ -171,7 +184,7 @@ Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngili
 1. **Bağımsız ölçüm:** gerçek bakım teknisyenleriyle 20–30 soruluk bir deneme, "bu cevap yanlış/eksik" düğmesiyle geri bildirim toplama.
 2. **Dışa aktarma:** cevabı kanıt sayfasıyla tek PDF'e dökmek (iş emrine ekleme). AB Makine Yönetmeliği 2023/1230, kullanım talimatının dijital sunulabileceği koşulları netleştiriyor ([AB Komisyonu](https://single-market-economy.ec.europa.eu/sectors/mechanical-engineering/machinery_da)) ve 20 Ocak 2027'den itibaren geçerli olacak ([TÜV NORD](https://www.tuev-nord.de/en/services/audit-and-expertise/product-certification/machinery-regulation/)); cevabın kanıt sayfasıyla birlikte dışa aktarılması bu yönde bir adımdır.
 3. **LOTO belgelendirme raporu:** denetim kaydındaki onaylardan yıllık enerji kontrol denetimi (OSHA 1910.147(c)(6)) için rapor.
-4. **Çeviri:** daha güçlü model ya da CTranslate2 tabanlı hızlı seçenek; kısa satırlar için terim sözlüğü.
+4. **Çeviri ve kilit kartı:** daha güçlü model ya da CTranslate2 tabanlı hızlı seçenek; soru çevirisi ve kısa satırlar için terim sözlüğü; bilgi sorularında gereksiz kilit kartını azaltmak (yeni sorularla yeniden ölçerek).
 5. **Depolama:** dosya yerine veritabanı, çok kullanıcı için ayrı model sunucusu.
 6. **Parça doğrulama:** kayıtları sipariş numarasıyla zorunlu kılmak ve fotoğraf eklemek.
 

@@ -7,7 +7,7 @@ import re
 
 # shortcut: action verbs only (nouns like 'gerilim' appear in plain fault names); tr / en / de, extend per site.
 RISKY_QUERY = re.compile(
-    r"sök|değiştir|dokun|temas|çıkar|onar|tamir|bakım|temizle|yağla|bağlantısını kes|fişini|aç(?:ıp|arak)?\s+(?:kapak|pano)"
+    r"sök|değiştir(?!ici)|dokun|temas|çıkar|onar|tamir|bakım|temizle|yağla|bağlantısını kes|fişini|aç(?:ıp|arak)?\s+(?:kapak|pano)"
     r"|replace|swap|disconnect|unplug|remove|touch|service|repair|clean|lubricat|maintenance|open the (?:cabinet|panel|cover|door|guard)|rewire|adjust the"
     r"|austausch|ersetz|ausbau|ausbauen|berühr|entfern|abklemm|trenn|wartung|reinig|schmier|reparier", re.I)
 # the manual's own energy/hazard warnings

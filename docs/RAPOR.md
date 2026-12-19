@@ -1,7 +1,7 @@
 # RevLock RAG — İnceleme ve İyileştirme Raporu (19 Aralık 2026)
 
 Kapsam: tüm kaynak kod, testler, README/mimari belgesi, commit geçmişi (GitHub `main`) ve projenin alanı (endüstriyel bakım, LOTO, kılavuz uyumluluğu).
-Başlangıç durumu: 71 test geçiyordu. İlk tur sonunda 75, ikinci tur sonunda 114 test geçiyor (`python -m pytest -q`). Gerçek Ollama bu raporun yazıldığı ortamda **çalıştırılmadı**; gerçek modelli sonuçlar `eval/results.json` içindeki, ekibin kendi makinesinde alınmış koşudur.
+Başlangıç durumu: 71 test geçiyordu. İlk tur sonunda 75, ikinci tur sonunda 115 test geçiyor (`python -m pytest -q`). Gerçek Ollama bu raporun yazıldığı ortamda **çalıştırılmadı**; gerçek modelli sonuçlar `eval/results.json` içindeki, ekibin kendi makinesinde alınmış koşudur.
 
 ## 0. İkinci tur (19 Aralık): hackathon beklentilerine göre eksiklerin kapatılması
 
@@ -13,13 +13,13 @@ Başlangıç durumu: 71 test geçiyordu. İlk tur sonunda 75, ikinci tur sonunda
 | `p294` yazımı (3.4) | Zaten `p0294`e normalleşiyordu; bu rapordaki iddia eskiydi | **Geçersizdi** |
 | Parça kaydı yalnızca sipariş numarasını karşılaştırıyordu | Serbest metin kayıtları ("2021 yapım, M4") karşılaştırılmadan **gösterilir** (`recorded`); aynı makinede birden çok parça (etiket + not) ve geçmiş; mühendis onay listesi tüm makineleri kapsar | **Kapandı** (testli) |
 | Vektörsüz modda konu dışı sorular rastgele sayfalarla cevaplanıyordu | BM25 modunda bölüm cevapları için `MIN_COVERAGE_BM25` (0,55); bir gerçek soru artık reddediliyor | **Kapandı**, bedeli yazılı (README) |
-| Bağımsız ölçüm yoktu (3.1) | Haas için 26 soruluk `eval/heldout_haas.jsonl` yazıldı (beklenen sayfalar elle) | **Kısmen**: yalnızca BM25 modunda koşuldu (%88,5 davranış doğruluğu); gerçek modelli koşu **yapılmadı** |
+| Bağımsız ölçüm yoktu (3.1) | Haas için 26 soruluk `eval/heldout_haas.jsonl` yazıldı (beklenen sayfalar elle) | **Kapandı**: gerçek modelle koşuldu, doğru davranış %76,9 (20/26), sayfa isabeti %77,8; 5 gereksiz kilit kartı ve 1 çekimserlik (README'de tablo). Bu koşu `değiştirici` kelimesinin fiil sanılması hatasını buldu, düzeltildi |
 | Çevrimdışılık yalnızca iddiaydı | Kaynakta 127.0.0.1 dışı adres olmadığını ve Streamlit telemetrisinin kapalı olduğunu denetleyen test; `/health` içinde `network_isolated` | **Kapandı** |
 | Arayüz otomatik test edilmiyordu | `tests/test_ui.py` (Streamlit AppTest: giriş, cevap, LOTO bileti) | **Kapandı** |
 | Yük altında davranış bilinmiyordu | `tools/load_test.py`; sahte model ile 20 eşzamanlı kullanıcı hatasız | **Kısmen**: gerçek modelli yük ölçülmedi |
 | README eksikti | Ekran görüntüleri, alternatif karşılaştırması, kaynaklı rakamlar, ölçek dürüstlüğü, yol haritası, `docs/DEMO.md` | **Kapandı**; ekip rolleri boş bırakıldı |
 
-Elle kapatılamayanlar (kod yazarak çözülmez): sahadan gerçek kullanıcı doğrulaması, Haas için gerçek modelli bağımsız koşu, aynı makinenin iki gerçek kılavuz baskısıyla deneme, yedek ekran kaydı, deponun herkese açık olduğunun ve commit geçmişinin düzenli olduğunun kontrolü.
+Elle kapatılamayanlar (kod yazarak çözülmez): sahadan gerçek kullanıcı doğrulaması, aynı makinenin iki gerçek kılavuz baskısıyla deneme, yedek ekran kaydı, deponun herkese açık olduğunun ve commit geçmişinin düzenli olduğunun kontrolü.
 
 ## 1. Düzeltilen hatalar
 
@@ -42,7 +42,7 @@ Gradyan başlık, rol/ağ durumu çipleri, örnek soru düğmeleri, sonuç için
 
 ## 3. Açık bırakılanlar (öncelik sırasıyla)
 
-1. **Tek kılavuz, bağımsız sınav yok.** Altın set geliştirme sırasında şekillendi; cevap kalitesi ölçülmüyor (README'de zaten yazılı). En değerli iş: farklı bir kılavuzdan, geliştirmeye hiç sokulmamış 20–30 soru.
+1. **Bağımsız sınav küçük ve tek kılavuzda.** Haas seti (26 soru) gerçek modelle koşuldu (%76,9); altın set geliştirme sırasında şekillendi; cevap kalitesi ölçülmüyor. En değerli iş: sahadan, geliştirmeye hiç sokulmamış 20–30 soru. Haas koşusunun gösterdikleri: kilit kartı uyarı metni geçen bilgi sorularında da çıkıyor; soru çevirisi terimi karıştırabiliyor ("takım değiştirici" → "pressure-reducing valve").
 2. ~~`loto_confirmed` istemciden geliyor.~~ **Kapandı (ikinci tur):** sunucu bileti ve denetim olayı (bkz. bölüm 0). Kalan sınır: bilet bellekte tutulur, API yeniden başlarsa teknisyen onayı yeniden verir.
 3. **LOTO anahtar kelimeleri tr/en/de ile sınırlı** ve fiil listesi. Fransızca/İspanyolca vb. çeviri sekmesi var ama kapı yok; kaynak uyarısı (`loto_required`) bu yüzden asıl güvence.
 4. **Kod kalıpları Siemens'e özel** (`F/A + 5 hane`, `p/r + 4 hane`). Başka üreticinin kılavuzu eklenince tablo satırı yolu çalışmaz, yalnızca bölüm yolu kalır. (`p294` ve `f1018` gibi eksik sıfırlı yazımlar normalleştiriliyor.)
