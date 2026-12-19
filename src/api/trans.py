@@ -70,6 +70,11 @@ def lang_of(text):
     return code if top >= 0.1 and top >= 1.3 * second else "other"
 
 
+# words a back-translation uses for the same thing: they must not count as a change of meaning
+SYN = {"cancel": "abort", "termin": "abort", "interr": "abort", "stoppe": "abort", "multip": "once", "severa": "once", "times": "once",
+       "openin": "power", "start": "power", "switch": "power", "failed": "abort", "fail": "abort"}
+
+
 def stems(text):
     """Content words cut to six letters, so 'restoring' = 'restore' and 'restrictions' = 'restriction'. Codes and numbers are left out: FACT checks them."""
     def base(w):
@@ -79,7 +84,7 @@ def stems(text):
                     w = w[:-len(suf)]
                     break
         return w[:6]
-    return {base(w) for w in (x.lower() for x in tok(text)) if len(w) > 2 and w not in STOP and not FACT.fullmatch(w)}
+    return {SYN.get(base(w), base(w)) for w in (x.lower() for x in tok(text)) if len(w) > 2 and w not in STOP and not FACT.fullmatch(w)}
 
 
 def check_line(src, tr, lang="en", keep_quotes=False):

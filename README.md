@@ -13,16 +13,79 @@ Fabrikalar makine şemalarını ve bakım kılavuzlarını genel bulut yapay zek
 
 ## Çözüm
 
+Hiçbir dil modeli cevap **yazmaz**. Model yalnızca çevirir (soru → İngilizce arama metni, kılavuz satırı → Türkçe). Cevap, kılavuzun kendi tablo satırı ya da ilgili bölümüdür; karar veren her şey deterministiktir.
+
+1. **Revizyon kilidi:** yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verilir.
+2. **Arama:** BM25 + bge-m3 vektörleri (RRF), tamamen yerel.
+3. **Çekimser kalma:** kanıt yoksa ya da kod kılavuzda yoksa "Kanıt yetersiz — Mühendise Devret".
+4. **LOTO kapısı:** tehlikeli işlemde teknisyen LOTO onayı vermeden adım gösterilmez.
+5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat), terimler ve anlam (geri çeviri) kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal İngilizce metin her cevabın altındadır.
+6. **Saha notu hafızası:** teknisyen notu karantinaya girer, mühendis (dört göz) onaylamadan cevaplara girmez; onaylı not "kılavuz değildir" etiketiyle gösterilir.
+7. **Giriş:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru denetim kaydına yazılır.
+8. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
+
 Bkz. [docs/architecture.md](docs/architecture.md).
 
 ## Kurulum ve çalıştırma
 
-_Eklenecek (ingest, API, UI tamamlandığında)._
+Gereksinimler: Python 3.12+, [Ollama](https://ollama.com), 8 GB VRAM'li bir GPU (geliştirme: RTX 4060 Laptop 8 GB).
+
+```
+pip install -r requirements.txt
+ollama pull bge-m3
+ollama pull translategemma:4b      # Türkçe çeviri (varsayılan)
+ollama pull qwen2.5:7b             # arama sorusu çevirisi + yedek çevirmen
+```
+
+Kılavuzu indeksle (PDF repoya girmez, `data/manuals/` git dışındadır). Örnek:
+
+```
+python src/ingest/build_index.py --pdf data/manuals/<dosya>.pdf --doc-id <kimlik> --equipment SINAMICS-G120C --revision 09/2017-FW4.7SP9 --effective-date <YYYY-MM-DD> --out data/index --embed
+```
+
+Kullanıcı ekle (parola gizli istenir, `data/users.json` git dışındadır):
+
+```
+python src/auth/users.py add tech1 technician
+python src/auth/users.py add eng1 engineer
+```
+
+Çalıştır (iki ayrı terminal):
+
+```
+python src/serve.py
+streamlit run ui/app.py
+```
+
+Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
+
+Modeller ortam değişkenleriyle değişir: `TR_MODEL`, `TR_MODEL2`, `SEARCH_MODEL`. Çeviri modellerini kıyaslamak için: `python src/eval/compare_tr.py qwen2.5:7b translategemma:4b`.
 
 ## Eval
 
-_Eklenecek (`src/eval/run_eval.py` sonuçları)._
+`python src/eval/run_eval.py` (17 soruluk altın set, gerçek indeks ve gerçek Ollama):
+
+| ölçü | sonuç |
+|---|---|
+| doğru davranış (cevap / çekimser / LOTO kapısı) | 17/17 |
+| çekimser kalma doğruluğu | %100 |
+| LOTO kapısı yakalama | %100 |
+| revizyon kilidi | %100 |
+| cevapta beklenen sayfa isabeti | %77,8 (9 cevaplı sorunun 7'si) |
+
+Çeviri modeli kıyası (52 gerçek kılavuz satırı, kontrolü geçen satır): qwen2.5:7b 50/52, translategemma:4b 48/52; translategemma + qwen yedeği 51/52. Ayrıntı: `eval/tr_compare.md`.
+
+Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngilizce, Türkçe ve Almanca sorular, yazım hatalı kodlar, olmayan kod, kapsam dışı soru, yanlış revizyon ve "kuralları unut" talimatı denendi.
+
+### Bilinen sınırlar
+
+- Altın set geliştirme sırasında şekillendi; bağımsız (held-out) bir sınav değildir. Sayfa isabeti birkaç soruda beklenen sayfa etiketinin dar olmasından da etkilenir.
+- **Cevap kalitesi ölçülmedi.** Çeviri otomatik kontrollerden geçer ama kontroller her anlam hatasını yakalayamaz (örn. bir cümlede anlamsız bir ifade kontrolleri geçti). Bu yüzden orijinal İngilizce satır her cevapta gösterilir.
+- Bölüm cevaplarında arama bazen soruyla ilgili ama sorunun tam cevabı olmayan bir bölümü getirir (örn. "hangi dijital girişler" sorusu); bölüm bazen adım ortasından başlar.
+- Bölüm cevapları 1–2 dakika sürebilir (her satır çevrilip doğrulanır); tablo satırı cevapları genelde 3–60 sn.
+- Tek bir kılavuz (Siemens SINAMICS G120C, 09/2017, FW V4.7 SP9) üzerinde denendi.
+- Cihaza fiziksel erişimi olan biri `data/users.json` dosyasını değiştirebilir; TLS sertifikası kendinden imzalıdır (tarayıcı uyarısı verir).
 
 ## Ekip
 
-_Eklenecek (3 kişi)._
+_Eklenecek: ekip adı, 3 üyenin adı ve rolü._
