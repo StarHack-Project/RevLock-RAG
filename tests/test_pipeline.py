@@ -201,7 +201,7 @@ def test_a_dead_model_never_loses_the_english_and_is_not_asked_once_per_line(mon
 
     def boom(t, hint=None, lang="en"):
         n.append(1)
-        raise RuntimeError("ollama down")
+        raise ConnectionError("ollama down")  # what requests raises when nothing listens
     dead = ask("F30002", boom, monkeypatch, tmp_path)
     assert "hazırlanamadı" in dead["answer"] and "Set the rounding times (p1130, p1136)." in dead["answer"] and dead["tr_debug"] and len(n) == 1
 

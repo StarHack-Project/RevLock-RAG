@@ -301,8 +301,12 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
         draft = getattr(on_line, "draft", None) if getattr(tr, "streams", False) else None
         got, e = ask(tr, [src[i]], lang=lang, **({"partial": lambda t: draft(i, unmask(t, masked[i][1]))} if draft else {}))
         if e:
-            dead.set()
-            return None, None, e
+            if "ConnectionError" in e:  # the service is not there at all: the other lines would only wait for it too
+                dead.set()
+                return None, None, e
+            if on_line:
+                on_line(i, None)
+            return None, {"line": units[i], "got": None, "why": e, "first_try": e}, None  # a slow or failed line costs only itself
         first_why = reason = judge([i], got)[i]
         last, text = got.get(1), None if first_why else got[1]
         if reason:

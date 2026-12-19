@@ -181,10 +181,36 @@ def live_lines():
     """The Turkish as it is written: checked lines in normal text, the words still being checked pale (they turn solid, or are replaced, when the check is done)."""
     items = SS.get("live", [])
     if not items:
+        st.markdown("<span style='opacity:.45'>▌</span>", unsafe_allow_html=True)
         return
     st.markdown("\n\n".join(t if k == "ok" else f"<span style='opacity:.45'>{t.replace('<', '&lt;')} ▌</span>" for k, t in items), unsafe_allow_html=True)
     if any(k == "draft" for k, _ in items):
         st.caption("Soluk yazılan satırlar doğrulanıyor; doğrulanınca kesinleşir, doğrulanamazsa kılavuzun kendi satırıyla değişir.")
+
+
+@st.fragment(run_every=0.25)
+def pending_answer():
+    """While the Turkish is being prepared this block (only this block) asks the API for the lines every 0.25 s; the rest of the page stays still."""
+    res = SS.get("res")
+    if not res or res.get("translation") != "pending":
+        st.rerun()
+        return
+    r = call("GET", f"/ask/{res['job']}")
+    d = body(r)
+    if r.ok:
+        SS.live = d.get("items", SS.get("live", []))
+    if r.ok and d.get("done") and d.get("result"):
+        SS.res = d["result"]
+        st.rerun()
+        return
+    if r.status_code == 404 or d.get("error"):
+        SS.res = {**res, "translation": "done", "answer": res["answer"].replace(PENDING_TEXT, "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")}
+        st.rerun()
+        return
+    before, _, after = res["answer"].partition(PENDING_TEXT)
+    st.markdown(before)
+    live_lines()
+    st.markdown(after)
 
 
 def ask_screen():
@@ -218,10 +244,7 @@ def ask_screen():
             banner("ok", "✅ LOTO onaylandı", "Cevap aşağıda.")
         with st.container(border=True):
             if res.get("translation") == "pending" and PENDING_TEXT in res["answer"]:
-                before, _, after = res["answer"].partition(PENDING_TEXT)
-                st.markdown(before)
-                live_lines()
-                st.markdown(after)
+                pending_answer()
             else:
                 st.markdown(res["answer"])
         show_citations(res)
@@ -310,22 +333,6 @@ def review_screen():
                               "self_review": "Kendi notunu onaylayamazsın."}.get(body(r).get("detail"), detail(r)))
 
 
-def poll_pending():
-    """While the Turkish is being prepared: ask for it every 0.12 s and redraw; the page is already usable meanwhile."""
-    res = SS.get("res")
-    if not res or res.get("translation") != "pending":
-        return
-    time.sleep(0.12)
-    r = call("GET", f"/ask/{res['job']}")
-    d = body(r)
-    SS.live = d.get("items", SS.get("live", [])) if r.ok else SS.get("live", [])
-    if r.ok and d.get("done") and d.get("result"):
-        SS.res = d["result"]
-    elif r.status_code == 404 or d.get("error"):
-        SS.res = {**res, "translation": "done", "answer": res["answer"].replace(PENDING_TEXT, "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")}
-    st.rerun()
-
-
 if "token" not in SS:
     login_screen()
     st.stop()
@@ -350,4 +357,3 @@ tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu"] + (["✅ Not onay�
 for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, review_screen)):
     with t:
         fn()
-poll_pending()
