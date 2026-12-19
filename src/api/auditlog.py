@@ -14,7 +14,7 @@ GENESIS = "0" * 64
 
 
 def digest(line):
-    return hashlib.sha256(line.rstrip("\n").encode("utf-8")).hexdigest()
+    return hashlib.sha256(line.rstrip("\r\n").encode("utf-8")).hexdigest()  # Windows text mode writes \r\n; the hash must not depend on it
 
 
 def _last_line(path):
@@ -42,7 +42,7 @@ def append(path, record):
         if last and path.stat().st_size > MAX_BYTES:
             path.rename(path.with_name(f"{path.stem}-{datetime.now(timezone.utc):%Y%m%d-%H%M%S-%f}{path.suffix}"))
         row = {"ts": datetime.now(timezone.utc).isoformat(), **record, "prev": digest(last) if last else GENESIS}
-        with path.open("a", encoding="utf-8") as f:
+        with path.open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 

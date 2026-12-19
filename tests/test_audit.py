@@ -47,3 +47,11 @@ def test_the_pipeline_writes_through_the_chain(tmp_path, monkeypatch):
     pipeline.audit({"event": "x"})
     pipeline.audit({"event": "y"})
     assert auditlog.verify([tmp_path / "a.jsonl"]) == (2, None)
+
+
+def test_a_log_with_windows_line_endings_still_verifies_and_can_be_appended_to(tmp_path):
+    p = tmp_path / "audit.jsonl"
+    write(p, 3)
+    p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))  # what Windows text mode produces
+    write(p, 2)
+    assert auditlog.verify([p]) == (5, None)
