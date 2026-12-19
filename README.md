@@ -88,4 +88,8 @@ Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngili
 
 ## Ekip
 
-_Eklenecek: ekip adı, 3 üyenin adı ve rolü._
+CampusHack 2026 ekibi (MCBÜ):
+
+- Baki Gökdeniz Parlak
+- Hüseyin Erdoğmuş
+- Murat Sait Ayyıldız
