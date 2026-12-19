@@ -127,8 +127,7 @@ def api(tmp_path, monkeypatch):
     for mod in ("store", "pipeline"):
         importlib.reload(importlib.import_module(mod))
     main = importlib.import_module("main")
-    monkeypatch.setattr(main.ollama, "translate_row", lambda text, hint=None, lang="en": text)
-    monkeypatch.setattr(main.ollama, "back_row", lambda text: text)
+    monkeypatch.setattr(main.ollama, "translate_row", lambda text, lang="en": text)
     monkeypatch.setattr(main.ollama, "translate", lambda q: q)
     users.add_user("tech1", "technician", PW)
     users.add_user("eng1", "engineer", PW)
@@ -242,3 +241,17 @@ def test_deferred_answer_is_instant_and_the_turkish_follows_in_a_job(api):
     # an abstention is final at once: no job, and it is audited
     no = c.post("/ask", headers=h, json={"query": "pizza recipe", "equipment_id": "EQ1", "defer": True}).json()
     assert no["behavior"] == "abstain" and no["translation"] == "done" and "job" not in no
+
+
+def test_parallel_wrong_guesses_can_not_slip_past_the_lockout():
+    from concurrent.futures import ThreadPoolExecutor
+    users.add_user("tech1", "technician", PW)
+
+    def guess(_):
+        try:
+            users.login("tech1", "wrong-password-xx")
+        except PermissionError as e:
+            return str(e)
+    with ThreadPoolExecutor(20) as ex:
+        res = list(ex.map(guess, range(20)))
+    assert res.count("invalid") <= users.MAX_FAILS  # before: every in-flight guess got a full scrypt check

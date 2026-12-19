@@ -145,6 +145,8 @@ def login(username, password):
             count = 0
         if count >= MAX_FAILS:
             raise PermissionError("locked")
+        st["fails"][username] = [count + 1, now]  # counted before the unlocked scrypt: parallel guesses can not all pass the check above
+        _save_state(st)
         u = _users().get(username)
     salt = bytes.fromhex(u["salt"]) if u else bytes(16)  # hash anyway: unknown users must not answer faster
     # scrypt runs OUTSIDE the lock: inside it, every logged-in request (whoami) would wait for each login attempt
@@ -152,10 +154,7 @@ def login(username, password):
     with _lock:
         st = _state()
         if not ok:
-            c, last = st["fails"].get(username, [0, 0.0])
-            st["fails"][username] = [(c if now - last < LOCK_SECONDS else 0) + 1, time.time()]
-            _save_state(st)
-            raise PermissionError("invalid")
+            raise PermissionError("invalid")  # already counted above
         st["fails"].pop(username, None)
         token = secrets.token_urlsafe(32)
         st["sessions"][_token_hash(token)] = {"username": username, "exp": time.time() + SESSION_TTL}
