@@ -50,6 +50,8 @@ python src/auth/users.py add tech1 technician
 python src/auth/users.py add eng1 engineer
 ```
 
+Testler (Ollama ve indeks gerekmez): `python -m pytest`
+
 Çalıştır (iki ayrı terminal):
 
 ```
@@ -84,11 +86,12 @@ Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngili
 - Bölüm cevaplarında arama bazen soruyla ilgili ama sorunun tam cevabı olmayan bir bölümü getirir (örn. "hangi dijital girişler" sorusu); bölüm bazen adım ortasından başlar.
 - Bölüm cevapları 1–2 dakika sürebilir (her satır çevrilip doğrulanır); tablo satırı cevapları genelde 3–60 sn.
 - Tek bir kılavuz (Siemens SINAMICS G120C, 09/2017, FW V4.7 SP9) üzerinde denendi.
+- Ollama yanıt vermezse sistem çökmez: soru olduğu gibi anahtar kelimeyle aranır, arayüz uyarı gösterir (`degraded`).
 - Cihaza fiziksel erişimi olan biri `data/users.json` dosyasını değiştirebilir; TLS sertifikası kendinden imzalıdır (tarayıcı uyarısı verir).
 
 ## Ekip
 
-CampusHack 2026 ekibi (MCBÜ):
+StarHack 2026 ekibi (MCBÜ - CampusHack):
 
 - Baki Gökdeniz Parlak
 - Hüseyin Erdoğmuş
