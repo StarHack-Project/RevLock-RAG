@@ -122,7 +122,7 @@ def examples():
 
 def switch_machine():
     """Another machine: the old answer and revision belong to the previous one."""
-    for k in ("res", "last", "rev_choice", "q", "live", "typed"):
+    for k in ("res", "last", "rev_choice", "q", "live"):
         SS.pop(k, None)
 
 
@@ -169,7 +169,7 @@ def chosen_revision():
 
 def post_ask(payload):
     r = call("POST", "/ask", json={**payload, "defer": True})  # the manual's own text comes back at once, the Turkish follows
-    SS.live, SS.typed = [], 0
+    SS.live = []
     if r.ok:
         SS.res = body(r)
     else:
@@ -178,20 +178,13 @@ def post_ask(payload):
 
 
 def live_lines():
-    """Turkish lines that passed every check, poured out word by word as they arrive (the rest is still being prepared)."""
-    lines, shown = SS.get("live", []), SS.get("typed", 0)
-    st.caption("⏳ Türkçe hazırlanıyor: doğrulanan satırlar geldikçe aşağıda görünür")
-    if shown:
-        st.markdown("\n\n".join(lines[:shown]))
-    if len(lines) > shown:
-        def words():
-            for line in lines[shown:]:
-                for w in line.split(" "):
-                    yield w + " "
-                    time.sleep(0.025)
-                yield "\n\n"
-        st.write_stream(words())
-        SS.typed = len(lines)
+    """The Turkish as it is written: checked lines in normal text, the words still being checked pale (they turn solid, or are replaced, when the check is done)."""
+    items = SS.get("live", [])
+    if not items:
+        return
+    st.markdown("\n\n".join(t if k == "ok" else f"<span style='opacity:.45'>{t.replace('<', '&lt;')} ▌</span>" for k, t in items), unsafe_allow_html=True)
+    if any(k == "draft" for k, _ in items):
+        st.caption("Soluk yazılan satırlar doğrulanıyor; doğrulanınca kesinleşir, doğrulanamazsa kılavuzun kendi satırıyla değişir.")
 
 
 def ask_screen():
@@ -205,11 +198,9 @@ def ask_screen():
     if go:
         rev = chosen_revision()
         SS.last = {"query": q, "revision": rev}
-        with st.spinner("Kılavuzda aranıyor, satırlar çevrilip doğrulanıyor…"):
-            post_ask({"query": q, "equipment_id": equipment(), "revision": rev})
+        post_ask({"query": q, "equipment_id": equipment(), "revision": rev})
     res = SS.get("res")
     if not res:
-        st.info("Bir soru sor ya da yukarıdaki örneklerden birini seç. Cevap her zaman kılavuzun kendi satırı ya da bölümüdür; kanıt yoksa sistem cevap vermez.")
         return
     if res.get("degraded"):
         st.warning("Arama şu an sınırlı çalışıyor, sonuç eksik olabilir. Emin değilsen mühendise danış.")
@@ -220,8 +211,7 @@ def ask_screen():
         banner("warn", "⚠️ Kilitleme/Etiketleme (LOTO) gerekli", where)
         ok = st.checkbox("Enerjiyi kestim, LOTO adımlarını uyguladım ve doğruladım")
         if st.button("Cevabı göster", disabled=not ok, type="primary"):
-            with st.spinner("Çalışıyor…"):
-                post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True})
+            post_ask({"query": SS.last["query"], "equipment_id": equipment(), "revision": SS.last["revision"], "loto_confirmed": True})
             st.rerun()
     else:
         if res["loto_required"]:
@@ -321,14 +311,14 @@ def review_screen():
 
 
 def poll_pending():
-    """While the Turkish is being prepared: ask for it every 0.4 s and redraw; the page is already usable meanwhile."""
+    """While the Turkish is being prepared: ask for it every 0.12 s and redraw; the page is already usable meanwhile."""
     res = SS.get("res")
     if not res or res.get("translation") != "pending":
         return
-    time.sleep(0.4)
+    time.sleep(0.12)
     r = call("GET", f"/ask/{res['job']}")
     d = body(r)
-    SS.live = d.get("lines", SS.get("live", [])) if r.ok else SS.get("live", [])
+    SS.live = d.get("items", SS.get("live", [])) if r.ok else SS.get("live", [])
     if r.ok and d.get("done") and d.get("result"):
         SS.res = d["result"]
     elif r.status_code == 404 or d.get("error"):

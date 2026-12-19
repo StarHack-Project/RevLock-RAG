@@ -24,12 +24,32 @@ class Live:
     """Verified Turkish lines of a running answer, in source order, for a client that wants to show them as they arrive.
     Only a line that passed every check is shown; a line still being retried holds back the ones after it for a moment, a line given up on does not."""
     def __init__(self):
-        self.lines, self.sizes = {}, {}
+        self.lines, self.sizes, self.drafts = {}, {}, {}
 
     def sink(self, n):
         call = len(self.sizes)
         self.sizes[call] = n
-        return lambda i, text: self.lines.__setitem__((call, i), text)  # text None: the line was given up on
+
+        def on_line(i, text):  # text None: the line was given up on
+            self.lines[(call, i)] = text
+            self.drafts.pop((call, i), None)
+        on_line.draft = lambda i, text: self.drafts.__setitem__((call, i), text)  # the model's words so far, not yet checked
+        return on_line
+
+    def items(self):
+        """[("ok", verified line) | ("draft", words so far)] in source order, up to the first line that has not started."""
+        out = []
+        for call in sorted(self.sizes):
+            for i in range(self.sizes[call]):
+                k = (call, i)
+                if k in self.lines:
+                    if self.lines[k]:
+                        out.append(["ok", self.lines[k]])
+                elif k in self.drafts:
+                    out.append(["draft", self.drafts[k]])
+                else:
+                    return out
+        return out
 
     def ordered(self):
         out = []
@@ -243,12 +263,6 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
         return [], []
     if on_line is None and LIVE.get() is not None:
         on_line = LIVE.get().sink(len(units))
-    if len(units) > BATCH:  # long texts go to the model in groups, so that one bad group does not cost the rest
-        out, fails = [], []
-        for k in range(0, len(units), BATCH):
-            o, f = translate_units(units[k:k + BATCH], tr, back, lang, keep_quotes, tr2, on_line and (lambda j, t, k=k: on_line(k + j, t)))
-            out, fails = out + o, fails + f
-        return out, fails
     tr2 = tr2 or getattr(tr, "second", None)
     masked = [mask(u) if keep_quotes else (u, []) for u in units]
     src = [m[0] for m in masked]
@@ -284,7 +298,8 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
         translator). Lines run side by side, and a line is handed on the moment it is verified (or given up on)."""
         if dead.is_set():  # the model is down: do not wait for it once per line
             return None, None, "model hatası: atlandı"
-        got, e = ask(tr, [src[i]], lang=lang)
+        draft = getattr(on_line, "draft", None) if getattr(tr, "streams", False) else None
+        got, e = ask(tr, [src[i]], lang=lang, **({"partial": lambda t: draft(i, unmask(t, masked[i][1]))} if draft else {}))
         if e:
             dead.set()
             return None, None, e

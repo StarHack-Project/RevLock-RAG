@@ -185,7 +185,7 @@ def ask_result(job: str, u=Depends(user)):
     j = _jobs.get(job)
     if not j or j["user"] != u["username"]:
         raise HTTPException(404, "unknown job")
-    return {**{k: v for k, v in j.items() if k not in ("user", "ts", "live")}, "lines": j["live"].ordered()}
+    return {**{k: v for k, v in j.items() if k not in ("user", "ts", "live")}, "lines": j["live"].ordered(), "items": j["live"].items()}
 
 
 class Text(BaseModel):

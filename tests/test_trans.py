@@ -126,3 +126,23 @@ def test_identify_needs_an_identify_word():
     src = "Switch on the motor and identify the motor data."
     assert trans.check_line(src, "Motoru açın ve motor verilerini dinletin.") is not None
     assert trans.check_line(src, "Motoru açın ve motor verilerini belirleyin.") is None
+
+
+def test_words_are_shown_while_they_are_written_and_turn_solid_when_the_line_is_verified():
+    seen = []
+    live = trans.Live()
+
+    def tr(text, hint=None, lang="en", partial=None):
+        n, body = re.match(r"(\d+)\.\s*(.*)", text).groups()
+        for w in ("Parça", "Parça 1", "Parça 1 için kontrol edin."):
+            partial and partial(w)
+            seen.append(live.items())
+        return f"{n}. Parça 1 için kontrol edin."
+    tr.streams = True
+    token = trans.LIVE.set(live)
+    try:
+        out, fails = trans.translate_units(["Check part 1."], tr)
+    finally:
+        trans.LIVE.reset(token)
+    assert [i[0][0] for i in seen] == ["draft"] * 3 and seen[0][0][1] == "Parça" and seen[2][0][1] == "Parça 1 için kontrol edin."
+    assert live.items() == [["ok", "Parça 1 için kontrol edin."]] and out == ["Parça 1 için kontrol edin."] and not fails

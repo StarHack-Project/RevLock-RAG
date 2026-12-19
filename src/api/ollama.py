@@ -71,34 +71,45 @@ def embed(text):
     return list(_embed(text))
 
 
-def chat(model, system, user, timeout=180):
+def chat(model, system, user, timeout=180, on_text=None):
+    """on_text(text so far) is called as the model writes (a cached answer arrives in one piece)."""
     k = _key(model, system, user, NUM_CTX)
     hit = _cached().get(k)
     if hit:
+        on_text and on_text(hit)
         return hit
-    out = _chat(model, system, user, timeout)
+    out = _chat(model, system, user, timeout, on_text)
     if out:
         _remember(k, out)
     return out
 
 
-def _chat(model, system, user, timeout):
-    body = {"model": model, "stream": False, "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": NUM_CTX},
+def _chat(model, system, user, timeout, on_text=None):
+    body = {"model": model, "stream": bool(on_text), "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": NUM_CTX},
             "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]}
     if "qwen3" in model:
         body["think"] = False  # a translation needs no reasoning trace
+    if on_text:
+        acc = ""
+        with requests.post(f"{URL}/api/chat", timeout=timeout, json=body, stream=True) as r:
+            r.raise_for_status()
+            for raw in r.iter_lines():
+                if raw:
+                    acc += json.loads(raw).get("message", {}).get("content", "")
+                    on_text(acc)
+        return re.sub(r"<think>.*?</think>", "", acc, flags=re.S).strip()
     r = requests.post(f"{URL}/api/chat", timeout=timeout, json=body)
     r.raise_for_status()
     return re.sub(r"<think>.*?</think>", "", r.json()["message"]["content"], flags=re.S).strip()
 
 
-def gemma_translate(text, src, dst, model=None):
+def gemma_translate(text, src, dst, model=None, on_text=None):
     """TranslateGemma wants exactly this single user message (two blank lines before the text)."""
     (sn, sc), (dn, dc) = NAMES[src], NAMES[dst]
     return chat(model or TR_MODEL, None, f"You are a professional {sn} ({sc}) to {dn} ({dc}) translator. Your goal is to accurately convey the meaning and "
                 f"nuances of the original {sn} text while adhering to {dn} grammar, vocabulary, and cultural sensitivities.\n"
                 f"Produce only the {dn} translation, without any additional explanations or commentary. Please translate the following "
-                f"{sn} text into {dn}:\n\n\n{text}", 120)
+                f"{sn} text into {dn}:\n\n\n{text}", 120, on_text)
 
 
 def is_gemma(model=None):
@@ -143,12 +154,12 @@ ROW_GLOSSARY = (" Use exactly these technical terms: line (mains) = şebeke (lin
                 "motor = motor; torque = tork; speed = hız; setpoint = referans değeri; drive = sürücü; parameter = parametre; safety function = güvenlik fonksiyonu.")
 
 
-def translate_row(text, hint=None, lang="en", model=None):
+def translate_row(text, hint=None, lang="en", model=None, partial=None):
     """Numbered lines in, numbered Turkish lines out. hint = why the previous try of this line was refused."""
     if is_gemma(model) and lang in NAMES and lang != "tr":
         def one(l):
             n, body = re.match(r"(\d+)\.\s*(.*)", l).groups()
-            return f"{n}. {gemma_translate(body, lang, 'tr', model)}"
+            return f"{n}. {gemma_translate(body, lang, 'tr', model, partial and (lambda t: partial(t)))}"
         with ThreadPoolExecutor(max(1, PARALLEL)) as ex:  # order is kept; the lines are independent
             return "\n".join(ex.map(one, text.split("\n")))
     user = text if not hint else f"{text}\n\nYour previous translation of this line was rejected by an automatic check: {hint}. Translate it again and fix exactly that."
@@ -162,6 +173,7 @@ def translate_row2(text, hint=None, lang="en"):
 
 
 translate_row.second = translate_row2
+translate_row.streams = True  # accepts partial(text so far): the answer can be shown word by word while it is being checked
 
 
 BACK_SYSTEM = ("Translate each numbered Turkish line into English, literally and completely. "

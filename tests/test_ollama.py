@@ -55,3 +55,28 @@ def test_gemma_lines_keep_their_order_when_translated_in_parallel(monkeypatch, t
     fresh(monkeypatch, tmp_path)
     monkeypatch.setattr(ollama, "gemma_translate", lambda body, *a, **k: body.upper())
     assert ollama.translate_row("1. a\n2. b\n3. c", model="translategemma:4b") == "1. A\n2. B\n3. C"
+
+
+def test_tokens_stream_to_the_caller_and_a_cached_answer_arrives_whole(monkeypatch, tmp_path):
+    import json
+
+    fresh(monkeypatch, tmp_path)
+
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            return [json.dumps({"message": {"content": w}}).encode() for w in ("Parça ", "1 için ", "kontrol edin.")] + [b""]
+    monkeypatch.setattr(ollama.requests, "post", lambda *a, **k: Stream() if k.get("stream") else Resp("x"))
+    seen = []
+    assert ollama.chat("m", None, "hello", 5, seen.append) == "Parça 1 için kontrol edin."
+    assert seen == ["Parça ", "Parça 1 için ", "Parça 1 için kontrol edin."]
+    again = []
+    assert ollama.chat("m", None, "hello", 5, again.append) == "Parça 1 için kontrol edin." and again == ["Parça 1 için kontrol edin."]
