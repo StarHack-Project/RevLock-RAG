@@ -41,9 +41,9 @@ def test_a_technician_entry_waits_for_an_engineer_and_the_newest_approved_entry_
     with pytest.raises(ValueError, match="self_review"):
         units.review(t["rec_id"], "tech1", "approved")
     units.review(t["rec_id"], "eng1", "approved")
-    assert units.lookup("EQ1", " m-001 ") == {"fan": "OLD-1234"}
+    assert units.lookup("EQ1", " m-001 ") == {"fan": ["OLD-1234"]}
     e = units.submit("EQ1", "M-001", "fan", "NEW-5678", "eng1", "engineer")
-    assert e["status"] == "approved" and units.lookup("EQ1", "M-001") == {"fan": "NEW-5678"}
+    assert e["status"] == "approved" and units.lookup("EQ1", "M-001") == {"fan": ["NEW-5678"]}
     assert units.lookup("EQ2", "M-001") == {} and units.unit_numbers("EQ1") == ["M-001"]
     with pytest.raises(ValueError, match="already_reviewed"):
         units.review(t["rec_id"], "eng2", "rejected")
@@ -54,3 +54,14 @@ def test_bad_input_is_refused():
         with pytest.raises(ValueError):
             units.submit(*args)
     assert units.lookup("EQ1", "!!") == {}
+
+
+def test_two_different_screws_of_one_machine_are_two_entries_and_either_model_may_match():
+    units.submit("EQ1", "13", "screw", "M4-2021", "eng1", "engineer", label="sol alt vida", note="2021 yapım, teyit edildi")
+    units.submit("EQ1", "13", "screw", "M5-STD", "eng1", "engineer", label="üst vida")
+    units.submit("EQ1", "13", "screw", "M4-2022", "eng1", "engineer", label="Sol alt vida")  # same place again: the newest replaces it
+    assert sorted(units.lookup("EQ1", "13")["screw"]) == ["M4-2022", "M5-STD"]
+    assert one("vida nasıl sökülür", units.lookup("EQ1", "13"), "Remove the screw M5-STD with a torx")[0]["status"] in ("match", "unverifiable")
+    assert one("vida nasıl sökülür", {"screw": ["M4-2022", "M5-STD"]}, "Use screw 6SL3200-0AE17-5AB0")[0]["status"] == "mismatch"
+    rec = units.list_records("EQ1")[0]
+    assert rec["label"] == "sol alt vida" and rec["note"].startswith("2021")

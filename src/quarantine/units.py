@@ -35,12 +35,15 @@ def unit_no(s):
     return s
 
 
-def submit(equipment_id, unit, part, model, author_id, author_role):
+def submit(equipment_id, unit, part, model, author_id, author_role, label="", note=""):
     model = re.sub(r"\s+", " ", model or "").strip()
     if not 2 <= len(model) <= 60:
         raise ValueError("bad_model")
+    label, note = re.sub(r"\s+", " ", label or "").strip(), re.sub(r"\s+", " ", note or "").strip()
+    if len(label) > 60 or len(note) > 300:
+        raise ValueError("too_long")
     engineer = author_role == "engineer"
-    rec = {"rec_id": "U" + uuid.uuid4().hex[:8], "equipment_id": equipment_id, "unit_no": unit_no(unit), "part": part, "model": model,
+    rec = {"rec_id": "U" + uuid.uuid4().hex[:8], "equipment_id": equipment_id, "unit_no": unit_no(unit), "part": part, "label": label, "note": note, "model": model,
            "author_id": author_id, "author_role": author_role, "ts": _now(),
            "status": "approved" if engineer else "pending_review",
            "reviewer_id": author_id if engineer else None, "reviewed_at": _now() if engineer else None}
@@ -71,15 +74,18 @@ def list_records(equipment_id=None, status=None):
 
 
 def lookup(equipment_id, unit):
-    """{part key: model} approved for this machine number (the newest entry per part)."""
+    """{part key: [models]} approved for this machine number: the newest entry per part and place (two different screws are two entries)."""
     try:
         unit = unit_no(unit)
     except ValueError:
         return {}
-    out = {}
+    newest = {}
     for r in _load():
         if r["equipment_id"] == equipment_id and r["unit_no"] == unit and r["status"] == "approved":
-            out[r["part"]] = r["model"]
+            newest[(r["part"], r.get("label", "").lower())] = r["model"]
+    out = {}
+    for (part, _), model in newest.items():
+        out.setdefault(part, []).append(model)
     return out
 
 

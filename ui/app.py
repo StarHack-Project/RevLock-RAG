@@ -128,6 +128,10 @@ def chosen_unit():
 
 def show_part_check(res):
     """The notice about the part model of this machine number, beside the answer (never inside it)."""
+    sw = res.get("revision_switch")
+    if sw:
+        st.info(f"🔧 Bu makine numarasına kayıtlı parça modeli **{sw['to']}** kılavuzuyla eşleşiyor, **{sw['from']}** kılavuzundaki modelle eşleşmiyor. "
+                f"Cevap bu yüzden {sw['to']} kılavuzundan verildi.")
     for c in res.get("part_check", []):
         if c["status"] == "match":
             st.markdown(chip("🔧 " + c["note"], "ok"), unsafe_allow_html=True)
@@ -236,6 +240,7 @@ def pending_answer():
 
 
 def ask_screen():
+    different_parts()
     st.markdown("**Örnek sorular**")
     ex_list = examples()
     cols = st.columns(len(ex_list))
@@ -257,7 +262,8 @@ def ask_screen():
     if res.get("degraded"):
         st.warning("Arama şu an sınırlı çalışıyor, sonuç eksik olabilir. Emin değilsen mühendise danış.")
     if res["behavior"] == "abstain":
-        banner("bad", "⛔ Kanıt yetersiz — Mühendise Devret", "Kılavuzda bu soruyu güvenle cevaplayacak bir kanıt bulunamadı; sistem tahmin yürütmez.")
+        banner("bad", "⛔ Kanıt yetersiz — Mühendise Devret", "Kılavuzda bu soruyu güvenle cevaplayacak bir kanıt bulunamadı; sistem tahmin yürütmez. "
+               "Soruda hangi parça veya bölümün kastedildiğini (ve varsa hata kodunu) yaz; «bunun», «şunun» gibi ifadeler aramayı zorlaştırır.")
     elif res["behavior"] == "loto_gate":
         where = f"Kılavuz sayfaları: {res['loto_pages']}" if res["loto_pages"] else "Soru, enerjili ekipmanda riskli bir işlem içeriyor (sök/değiştir/dokun)."
         banner("warn", "⚠️ Kilitleme/Etiketleme (LOTO) gerekli", where)
@@ -341,6 +347,26 @@ def note_screen():
 UNIT_STATUS = STATUS
 
 
+def unit_line(x, kinds):
+    place = f" ({x['label']})" if x.get("label") else ""
+    return f"{kinds.get(x['part'], x['part'])}{place}: **{x['model']}**"
+
+
+def different_parts():
+    """What is different about the chosen machine number, shown before anyone starts working on it."""
+    unit = chosen_unit()
+    if not unit:
+        return
+    r = call("GET", "/units", params={"equipment_id": equipment()})
+    mine = [x for x in (body(r) if r.ok and isinstance(body(r), list) else []) if x["unit_no"] == unit.upper() and x["status"] == "approved"]
+    if not mine:
+        return
+    kinds = body(call("GET", "/parts")) or {}
+    with st.expander(f"🔧 {unit} makinesinde standarttan farklı kayıtlı parçalar ({len(mine)})", expanded=True):
+        for x in reversed(mine):
+            st.markdown("• " + unit_line(x, kinds) + f"  \n  <span style='opacity:.65;font-size:.85em'>{x['ts'][:10]} · {x['author_id']}" + (f" · {x['note']}" if x.get("note") else "") + "</span>", unsafe_allow_html=True)
+
+
 def unit_screen():
     st.subheader("Makine numarası ve parça modeli")
     st.caption("Bir makinenin aksamında (vida, kapak, fan …) farklı bir parça takılıysa kılavuz cevabı o parça için geçerli olmayabilir. "
@@ -349,12 +375,14 @@ def unit_screen():
     kinds = kinds if isinstance(kinds, dict) else {}
     with st.form("unitpart", clear_on_submit=True):
         no = st.text_input("Makine numarası", max_chars=40, placeholder="Örn: HM-2043")
-        part = st.selectbox("Parça", list(kinds), format_func=lambda k: kinds.get(k, k))
-        model = st.text_input("Parça modeli / sipariş numarası", max_chars=60, placeholder="Örn: 6SL3200-0AE17-5AB0")
-        if st.form_submit_button("Kaydet", type="primary"):
-            r = call("POST", "/units", json={"equipment_id": equipment(), "unit_no": no, "part": part, "model": model})
+        part = st.selectbox("Parça türü", list(kinds), format_func=lambda k: kinds.get(k, k))
+        label = st.text_input("Hangisi? (konum / ad)", max_chars=60, placeholder="Örn: sol alttaki vida")
+        model = st.text_input("Bu makinedeki parça modeli / yapım yılı / sipariş no", max_chars=60, placeholder="Örn: 2021 model, M4 · ya da 6SL3200-0AE17-5AB0")
+        note = st.text_area("Not (neyi teyit ettin, farkı ne?)", max_chars=300, height=80, placeholder="Örn: Diğer makinelerdeki vidadan farklı, 2021 yapım. Yerinde baktım.")
+        if st.form_submit_button("Kayıt isteği gönder", type="primary"):
+            r = call("POST", "/units", json={"equipment_id": equipment(), "unit_no": no, "part": part, "model": model, "label": label, "note": note})
             if not r.ok:
-                st.error({"bad_unit_no": "Makine numarası harf, rakam, - . / karakterlerinden oluşmalı.", "bad_model": "Parça modeli 2–60 karakter olmalı."}.get(body(r).get("detail"), detail(r)))
+                st.error({"bad_unit_no": "Makine numarası harf, rakam, - . / karakterlerinden oluşmalı.", "bad_model": "Parça modeli 2–60 karakter olmalı."}.get(str(body(r).get("detail")), detail(r)))
             else:
                 rec = body(r)
                 st.success("Kaydedildi." if rec["status"] == "approved" else f"Gönderildi: {rec['rec_id']} (mühendis onayı bekliyor)")
@@ -362,10 +390,17 @@ def unit_screen():
     recs = body(r) if r.ok and isinstance(body(r), list) else []
     if not recs:
         st.info("Bu makine için henüz kayıt yok.")
+    st.markdown("**Kayıt geçmişi** (en yeni üstte)")
+    chosen = chosen_unit()
+    if chosen:
+        recs = [x for x in recs if x["unit_no"] == chosen.upper()]
+        st.caption(f"Yalnız {chosen} makinesinin kayıtları gösteriliyor; hepsi için sidebar'da «Makine no»yu temizle.")
     for x in reversed(recs):
         label, kind = UNIT_STATUS.get(x["status"], (x["status"], ""))
         with st.container(border=True):
-            st.markdown(chip(label, kind) + chip(x["unit_no"], "info") + f" {kinds.get(x['part'], x['part'])}: **{x['model']}** · {x['author_id']}", unsafe_allow_html=True)
+            st.markdown(chip(label, kind) + chip(x["unit_no"], "info") + " " + unit_line(x, kinds), unsafe_allow_html=True)
+            who = f"kaydeden **{x['author_id']}**" + (f" · onaylayan **{x['reviewer_id']}**" if x.get("reviewer_id") and x["reviewer_id"] != x["author_id"] else "")
+            st.caption(f"{x['ts'][:16].replace('T', ' ')} UTC · {who}" + (f" · {x['note']}" if x.get("note") else ""))
 
 
 def review_screen():
@@ -375,14 +410,16 @@ def review_screen():
         st.subheader("Bekleyen parça kayıtları")
     for x in waiting:
         with st.container(border=True):
-            st.markdown(chip("Onay bekliyor", "warn") + chip(x["unit_no"], "info") + f" {x['part']}: **{x['model']}** · yazar {x['author_id']} · `{x['rec_id']}`", unsafe_allow_html=True)
+            st.markdown(chip("Onay bekliyor", "warn") + chip(x["unit_no"], "info") + " " + unit_line(x, body(call("GET", "/parts")) or {}) + f" · yazar {x['author_id']} · `{x['rec_id']}`", unsafe_allow_html=True)
+            if x.get("note"):
+                st.caption(x["note"])
             a, b = st.columns(2)
             for col, label, dec in ((a, "✅ Onayla", "approved"), (b, "❌ Reddet", "rejected")):
                 if col.button(label, key=f"u{dec}{x['rec_id']}", use_container_width=True):
                     r = call("POST", f"/units/{x['rec_id']}/review", json={"decision": dec})
                     if r.ok:
                         st.rerun()
-                    st.error({"self_review": "Kendi kaydını onaylayamazsın."}.get(body(r).get("detail"), detail(r)))
+                    st.error({"self_review": "Kendi kaydını onaylayamazsın."}.get(str(body(r).get("detail")), detail(r)))
     st.subheader("Bekleyen notlar")
     r = call("GET", "/notes", params={"status": "pending_review"})
     pending = body(r) if r.ok and isinstance(body(r), list) else []
@@ -401,7 +438,7 @@ def review_screen():
                     if r.ok:
                         st.rerun()
                     st.error({"loto_steps_required": "Bu not canlı ekipman işi anlatıyor: LOTO adımı yok, onaylanamaz (reddedebilirsin).",
-                              "self_review": "Kendi notunu onaylayamazsın."}.get(body(r).get("detail"), detail(r)))
+                              "self_review": "Kendi notunu onaylayamazsın."}.get(str(body(r).get("detail")), detail(r)))
 
 
 if "token" not in SS:

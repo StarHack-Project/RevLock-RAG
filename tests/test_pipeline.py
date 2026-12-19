@@ -287,3 +287,21 @@ def test_a_part_question_carries_a_part_notice_and_the_answer_is_unchanged(monke
     assert [c["status"] for c in same["part_check"]] == ["match"]
     assert plain["answer"] == other["answer"] == same["answer"]  # the notice sits beside the answer, it never edits it
     assert run("F30002 ne demek?", monkeypatch, tmp_path, chunks=chunks)["part_check"] == []
+
+
+def test_a_machine_whose_part_belongs_to_an_older_edition_is_answered_from_that_edition(monkeypatch, tmp_path):
+    new = ch("9.2 Fan unit 6SL3200-0SF99-0AA0 is held by four screws. Replace the fan unit.", 40, rev="2024", date="2024-06-01")
+    old = ch("9.2 Fan unit 6SL3200-0SF12-0AA0 is held by two screws. Replace the fan unit.", 38, rev="2021", date="2021-12-01")
+    q = "fan unit nasıl değiştirilir"
+    filler = [ch(f"Chapter {i} commissioning of the converter, parameter p{i}00 factory setting", i, rev=r, date=d) for i in (1, 2, 3) for r, d in (("2024", "2024-06-01"), ("2021", "2021-12-01"))]
+    kw = dict(chunks=[new, old] + filler, translate=lambda x: "how to replace the fan unit")
+    auto = run(q, monkeypatch, tmp_path, unit_parts={"fan": "6SL3200-0SF12-0AA0"}, **kw)
+    assert auto["revision"] == "2021" and auto["revision_switch"] == {"from": "2024", "to": "2021"}
+    assert [c["status"] for c in auto["part_check"]] == ["match"] and 38 in {c["page"] for c in auto["citations"]} and 40 not in {c["page"] for c in auto["citations"]}
+    newest = run(q, monkeypatch, tmp_path, unit_parts={"fan": "6SL3200-0SF99-0AA0"}, **kw)
+    assert newest["revision"] == "2024" and newest["revision_switch"] is None  # the newest edition fits: no switch
+    none = run(q, monkeypatch, tmp_path, unit_parts={"fan": "ZZZ-9999"}, **kw)
+    assert none["revision"] == "2024" and none["revision_switch"] is None and [c["status"] for c in none["part_check"]] == ["mismatch"]  # no edition fits: newest + warning
+    pinned = run(q, monkeypatch, tmp_path, revision="2024", unit_parts={"fan": "6SL3200-0SF12-0AA0"}, **kw)
+    assert pinned["revision"] == "2024" and pinned["revision_switch"] is None  # a revision the technician chose stays
+    assert run(q, monkeypatch, tmp_path, **kw)["revision"] == "2024"  # no machine number: the newest, as before

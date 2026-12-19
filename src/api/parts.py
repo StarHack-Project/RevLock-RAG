@@ -34,7 +34,7 @@ def _squash(s):
 
 def check(query, evidence, unit_parts):
     """-> list of {"part", "status", "registered", "note"}; [] when the question is not about a part.
-    unit_parts: {part key: registered model} of the chosen machine number, or None when none is chosen."""
+    unit_parts: {part key: model or [models]} registered for the chosen machine number, or None when none is chosen."""
     asked = parts_in(query)
     if not asked:
         return []
@@ -42,12 +42,14 @@ def check(query, evidence, unit_parts):
     named = set(MODEL.findall(evidence))
     out = []
     for k in asked:
-        label, model = PARTS[k][0], (unit_parts or {}).get(k)
+        label, reg = PARTS[k][0], (unit_parts or {}).get(k)
+        models = [reg] if isinstance(reg, str) else list(reg or [])
+        model = ", ".join(models)
         if unit_parts is None:
             st, note = "no_unit", "Makine numarası seçilmedi: parça modeli kılavuzla karşılaştırılamadı. Cevap kılavuzdaki modele göredir."
         elif not model:
             st, note = "unregistered", f"Bu makine numarası için «{label}» modeli kayıtlı değil. Cevap kılavuzdaki modele göredir; parçanın modelini kontrol et."
-        elif _squash(model) in text:
+        elif any(_squash(m) in text for m in models):
             st, note = "match", f"«{label}» modeli ({model}) kılavuzdaki modelle uyuşuyor."
         elif named:
             st, note = "mismatch", (f"⚠️ Kayıtlı «{label}» modeli ({model}) bu kılavuz sayfasındaki modellerle ({', '.join(sorted(named)[:3])}) uyuşmuyor. "

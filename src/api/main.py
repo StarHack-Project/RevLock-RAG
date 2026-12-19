@@ -76,6 +76,8 @@ class NewUnitPart(BaseModel):  # the author comes from the session
     unit_no: str = Field(min_length=2, max_length=40)
     part: str
     model: str = Field(min_length=2, max_length=60)
+    label: str = Field(default="", max_length=60)  # which one: "sol alt vida"
+    note: str = Field(default="", max_length=300)
 
 
 class Review(BaseModel):  # the reviewer comes from the session, never from the request body
@@ -257,11 +259,11 @@ def unit_register(n: NewUnitPart, u=Depends(user)):
     if n.equipment_id not in EQUIP and not any(c["equipment_id"] == n.equipment_id for c in base.chunks):
         raise HTTPException(400, "unknown equipment")
     try:
-        rec = units.submit(n.equipment_id, n.unit_no, n.part, n.model, u["username"], u["role"])
+        rec = units.submit(n.equipment_id, n.unit_no, n.part, n.model, u["username"], u["role"], n.label, n.note)
     except ValueError as e:
         raise HTTPException(400, str(e))
     pipeline.audit({"event": "unit_part_" + rec["status"], "rec_id": rec["rec_id"], "equipment_id": rec["equipment_id"], "unit_no": rec["unit_no"],
-                    "part": rec["part"], "model": rec["model"], "author_id": u["username"]})
+                    "part": rec["part"], "label": rec["label"], "model": rec["model"], "note": rec["note"], "author_id": u["username"]})
     return rec
 
 

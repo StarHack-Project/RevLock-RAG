@@ -69,6 +69,30 @@ def add_letter(q, kept):
     return re.sub(r"(?<![\w.,/-])(\d{4,6})(?![\w.,%/])", fix, q)
 
 
+def _evidence(hits):
+    return "\n".join(c["text"] for c in hits if c["source_type"] == "manual")
+
+
+def older_edition(retriever, equipment_id, kept, hits, search_q, query, unit_parts):
+    """The machine's registered part model is not named by the newest manual's pages but is by another edition's (a 2021 machine, a 2024 manual):
+    -> (kept, hits, top, kind, {"from", "to"}) for that edition, else None. Only when the question is about a part the machine has a model for."""
+    registered = lambda hs: [c["status"] for c in parts.check(query, _evidence(hs), unit_parts) if c["registered"]]
+    now = registered(hits)
+    if not now or "match" in now:
+        return None
+    pool = [c for c in retriever.chunks if c["equipment_id"] == equipment_id and c["status"] == "active" and c["source_type"] == "manual"]
+    cur = kept[0]["revision"] if kept else None
+    date = {}
+    for c in pool:
+        date[c["revision"]] = max(date.get(c["revision"], ""), c["effective_date"])
+    for rev in sorted(set(date) - {cur}, key=lambda r: date[r], reverse=True):  # the newest of the other editions first
+        k2, _ = revision_lock(retriever.chunks, equipment_id, rev)
+        h2, top2, kind2 = retriever.search(search_q, k2, id_re=P().ids)
+        if "match" in registered(h2):
+            return k2, h2, top2, kind2, {"from": cur, "to": rev}
+    return None
+
+
 def following(pool, c):
     """The chunk after c in the same document and revision, or None."""
     k = next((k for k, x in enumerate(pool) if x is c), None)  # identity, not ==: two equal-looking chunks must not be confused
@@ -375,6 +399,9 @@ def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, us
         search_q, degraded = query, True
     search_q += "".join(" " + i for i in P().ids.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
     hits, top, kind = retriever.search(search_q, kept, id_re=P().ids)
+    switch = older_edition(retriever, equipment_id, kept, hits, search_q, query, unit_parts) if revision is None and unit_parts else None
+    if switch:  # the answer comes from the edition the machine's own part belongs to
+        kept, hits, top, kind, switch = switch
     degraded = degraded or (retriever.vecs is not None and kind == "bm25" and bool(kept))  # the vector side failed inside search()
     ab, why = abstain(query, hits, top, (float(MIN_COSINE_ENV) if MIN_COSINE_ENV else P().min_cosine) if kind == "cosine" else MIN_SCORE[kind], id_re=P().ids)
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
@@ -413,6 +440,7 @@ def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, us
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "degraded": degraded, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}
+    out["revision_switch"] = switch
     out["part_check"] = [] if ab else parts.check(query, "\n".join(c["text"] for c in hits if c["source_type"] == "manual"), unit_parts)  # a notice beside the answer, never a change to it
     out["translation"] = "pending" if quick and mode in ("table_row", "passage") else "done"
     if out["translation"] == "done" and audit_it:  # a pending answer is audited by the complete run that follows it
