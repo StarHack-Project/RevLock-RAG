@@ -189,3 +189,21 @@ def test_a_text_whose_language_cannot_be_told_is_translated_as_english_not_given
         assert out["lang"] == "other" and out["assumed"] == "en" and out["ok"] and out["turkish"] == "Merhaba", out
     assert seen == ["en", "en"]
 
+
+
+def test_a_line_rejected_alone_gets_a_second_chance_inside_its_row():
+    # real model output (data/cache/chat.jsonl): alone both lines fail the glossary, together they come back right
+    alone = {"Internal software error": "İçeriden yazılım hatası", "Replace the inverter.": "İndirgeci değiştirin."}
+    together = "İç yazılım hatası. İnvertörü değiştirin."
+
+    def tr(text, lang="en", partial=None):
+        body = text.split(". ", 1)[1] if text.startswith("1. ") else text
+        return "1. " + (alone.get(body) or (together if body == "Internal software error. Replace the inverter." else "?"))
+    out, fails = trans.translate_units(["Internal software error", "Replace the inverter."], tr, "en", True)
+    assert out == ["İç yazılım hatası.", "İnvertörü değiştirin."] and not fails
+
+    def tr_bad(text, lang="en", partial=None):  # still wrong together: both lines stay given up, nothing is invented
+        body = text.split(". ", 1)[1]
+        return "1. " + (alone.get(body) or "İçeriden yazılım hatası. İndirgeci değiştirin.")
+    out, fails = trans.translate_units(["Internal software error", "Replace the inverter."], tr_bad, "en", True)
+    assert out == [None, None] and len(fails) == 2

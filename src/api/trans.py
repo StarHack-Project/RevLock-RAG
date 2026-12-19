@@ -310,6 +310,24 @@ def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None, label
 
     with ThreadPoolExecutor(max(1, min(PAR, len(units)))) as ex:
         done = list(ex.map(settle, range(len(units))))
+    # Second chance: a line the model answered but a rule rejected is asked again inside its row. Alone, "Replace the inverter." can come back
+    # as "İndirgeci değiştirin."; next to its neighbours the same model gets it right. Taken only if the row splits back into one sentence per line.
+    redo = [i for i, d in enumerate(done) if d[1] and d[1].get("got") and i not in as_written]
+    if redo and len(src) > 1 and not dead.is_set() and not any(m[1] for m in masked):
+        joined = " ".join(s if s.rstrip()[-1:] in ".!?" else s.rstrip(". ") + "." for s in ((clarify(u) if lang == "en" else u) for u in src))
+        try:
+            raw = tr(numbered([joined]), lang=lang)
+            got = parse(raw)
+            if 1 not in got and raw.strip() and "\n" not in raw.strip():
+                got = {1: re.sub(r"^\s*1[.)]\s*", "", raw.strip())}
+            pieces = re.split(r"(?<=[.!?])\s+", got.get(1, "").strip())
+        except Exception:
+            pieces = []
+        if len(pieces) == len(src) == len(re.split(r"(?<=[.!?])\s+", joined)):
+            for i in redo:
+                if not check_line(src[i], pieces[i], lang, False):
+                    done[i] = (pieces[i], None, None)
+                    on_line and on_line(i, fix_terms(pieces[i]))
     out = [(src[i] if i in as_written else unmask(fix_terms(d[0]), masked[i][1])) if d[0] else None for i, d in enumerate(done)]
     err = next((d[2] for d in done if d[2]), None)
     if err:  # the model is down or timed out; lines checked before that still show their screen labels, not [L1]
