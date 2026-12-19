@@ -127,7 +127,8 @@ def api(tmp_path, monkeypatch):
     for mod in ("store", "pipeline"):
         importlib.reload(importlib.import_module(mod))
     main = importlib.import_module("main")
-    monkeypatch.setattr(main.ollama, "llm", lambda q, h: "ok")
+    monkeypatch.setattr(main.ollama, "translate_row", lambda text, hint=None, lang="en": text)
+    monkeypatch.setattr(main.ollama, "back_row", lambda text: text)
     monkeypatch.setattr(main.ollama, "translate", lambda q: q)
     users.add_user("tech1", "technician", PW)
     users.add_user("eng1", "engineer", PW)
@@ -188,3 +189,12 @@ def test_server_refuses_to_open_to_the_network_without_tls():
     import serve
     assert serve.check_bind("0.0.0.0", has_tls=False) and serve.check_bind("192.168.1.20", False)
     assert serve.check_bind("127.0.0.1", False) is None and serve.check_bind("0.0.0.0", True) is None
+
+
+def test_translate_needs_a_login_and_a_sensible_text(api):
+    c, as_ = api
+    assert c.post("/translate", json={"text": "Check the line voltage."}).status_code == 401
+    assert c.post("/translate", json={"text": "  "}, headers=as_("tech1")).status_code == 400
+    assert c.post("/translate", json={"text": "x" * 6001}, headers=as_("tech1")).status_code == 400
+    r = c.post("/translate", json={"text": "Check the line voltage before you switch on the inverter."}, headers=as_("tech1"))
+    assert r.status_code == 200 and r.json()["lang"] == "en" and "çevrilemedi" in r.json()["turkish"]  # the stub model returns the English unchanged: refused, shown marked

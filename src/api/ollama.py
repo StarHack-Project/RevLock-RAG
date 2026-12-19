@@ -1,15 +1,23 @@
-"""Local Ollama calls. 127.0.0.1 only: this is the single network hop of the whole system."""
+"""Local Ollama calls. 127.0.0.1 only: this is the single network hop of the whole system.
+
+The model never answers a question here: it only translates (the question into English for the search, manual lines and
+free text into Turkish, and Turkish back into English for the meaning check). trans.py checks every line it returns.
+"""
 import os
+import re
 
 import requests
 
 URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b")
+# TranslateGemma wrote the most natural Turkish in the 52-line comparison (eval/tr_compare.md); Qwen is the second translator for lines the checks refuse.
+TR_MODEL = os.getenv("TR_MODEL", "translategemma:4b")
+# a line the first model cannot get past the checks goes to a second one; a different model fails differently. "none" turns it off.
+TR_MODEL2 = os.getenv("TR_MODEL2") or ("translategemma:4b" if "gemma" not in TR_MODEL.lower() else LLM_MODEL)
 EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
-
-SYSTEM = ("Sen bir endüstriyel bakım asistanısın. SADECE verilen KANIT parçalarından cevap ver. "
-          "Her cümlenin sonuna kaynağı [s.SAYFA] biçiminde yaz; saha notlarını [not:NOT_ID] biçiminde yaz. Saha notu kılavuz değildir, kılavuzla çelişirse kılavuz geçerlidir. Kanıtta olmayan hiçbir değeri, kodu veya adımı uydurma. "
-          "Cevap kanıtta yoksa tam olarak şunu yaz: Kanıt yetersiz — Mühendise Devret")
+NAMES = {"en": ("English", "en"), "de": ("German", "de"), "fr": ("French", "fr"), "es": ("Spanish", "es"), "it": ("Italian", "it"),
+         "ru": ("Russian", "ru"), "ar": ("Arabic", "ar"), "zh": ("Chinese", "zh-Hans"), "ja": ("Japanese", "ja"), "ko": ("Korean", "ko"),
+         "tr": ("Turkish", "tr")}
 
 
 def embed(text):
@@ -18,24 +26,86 @@ def embed(text):
     return r.json()["embeddings"][0]
 
 
-def llm(query, hits):
-    tag = lambda c: f"[s.{c['page']}]" if c["source_type"] == "manual" else f"[not:{c['doc_id']}]"
-    evidence = "\n\n".join(f"{tag(c)} {c['text']}" for c in hits)
-    r = requests.post(f"{URL}/api/chat", timeout=300, json={
-        "model": LLM_MODEL, "stream": False, "options": {"temperature": 0},
-        "messages": [{"role": "system", "content": SYSTEM},
-                     {"role": "user", "content": f"KANIT:\n{evidence}\n\nSORU: {query}"}]})
+def chat(model, system, user, timeout=180):
+    body = {"model": model, "stream": False, "keep_alive": "30m", "options": {"temperature": 0, "num_ctx": 8192},
+            "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]}
+    if "qwen3" in model:
+        body["think"] = False  # a translation needs no reasoning trace
+    r = requests.post(f"{URL}/api/chat", timeout=timeout, json=body)
     r.raise_for_status()
-    return r.json()["message"]["content"].strip()
+    return re.sub(r"<think>.*?</think>", "", r.json()["message"]["content"], flags=re.S).strip()
 
 
-TRANSLATE_SYSTEM = ("Translate the user's industrial maintenance question into English for searching a technical manual. "
-                    "Keep codes such as F01018, A07800 or p0294 exactly as written. Output only the translation.")
+def gemma_translate(text, src, dst, model=None):
+    """TranslateGemma wants exactly this single user message (two blank lines before the text)."""
+    (sn, sc), (dn, dc) = NAMES[src], NAMES[dst]
+    return chat(model or TR_MODEL, None, f"You are a professional {sn} ({sc}) to {dn} ({dc}) translator. Your goal is to accurately convey the meaning and "
+                f"nuances of the original {sn} text while adhering to {dn} grammar, vocabulary, and cultural sensitivities.\n"
+                f"Produce only the {dn} translation, without any additional explanations or commentary. Please translate the following "
+                f"{sn} text into {dn}:\n\n\n{text}", 120)
+
+
+def is_gemma(model=None):
+    return "translategemma" in (model or TR_MODEL).lower()
+
+
+SEARCH_MODEL = os.getenv("SEARCH_MODEL", LLM_MODEL)  # a general model with instructions: TranslateGemma's fixed template has no room for the domain ("motor" became "engine")
+SEARCH_SYSTEM = ("Translate the user's question, written in any language, into English. It is a question of a maintenance technician about the Siemens SINAMICS G120C frequency "
+                 "converter (inverter) and its electric motor. Use the manual's words: 'motor' is the electric motor (never 'engine'); inverter, converter and 'sürücü' are the inverter; "
+                 "hata/arıza = fault; uyarı = alarm; devreye alma = commissioning; fabrika ayarı = factory setting; 'Umrichter' = inverter. "
+                 "Keep codes such as F01018, A07800 or p0294 exactly as written. Output only the English question, nothing else.")
 
 
 def translate(query):
-    r = requests.post(f"{URL}/api/chat", timeout=120, json={
-        "model": LLM_MODEL, "stream": False, "options": {"temperature": 0},
-        "messages": [{"role": "system", "content": TRANSLATE_SYSTEM}, {"role": "user", "content": query}]})
-    r.raise_for_status()
-    return r.json()["message"]["content"].strip()
+    """Question -> English, for the search only (the guardrails keep judging the original question). English stays as it is."""
+    from trans import lang_of
+    if lang_of(query) == "en":
+        return query
+    return chat(SEARCH_MODEL, SEARCH_SYSTEM, query, 120)
+
+
+ROW_SYSTEM = ("You are a professional technical translator into Turkish for industrial maintenance manuals. The source language is whatever the text is written in. "
+              "Translate each numbered line into natural, fluent Turkish for a maintenance technician. "
+              "Output the SAME numbers, one translated line per number, nothing else: no extra lines, no merging, no comments, no explanations. "
+              "Write Turkish only: never use Chinese, Cyrillic, Arabic or other scripts, and translate every word except product names. "
+              "Be complete and literal: translate every word of the line, do not shorten it, do not add anything. "
+              "Keep codes (F30002, p1121, r0036), numbers, units and product names exactly as in the source. "
+              "Keep text in double quotation marks exactly as in the source: it is a button or menu label on the screen. "
+              "Instructions use the polite imperative ('check' = 'kontrol edin', 'increase' = 'artırın', 'reduce' = 'azaltın', "
+              "'switch off' = 'kapatın', 'switch on' = 'açın', 'replace' = 'değiştirin', 'select' = 'seçin', 'press' = 'basın').")
+ROW_GLOSSARY = (" Use exactly these technical terms: line (mains) = şebeke (line voltage = şebeke gerilimi, line phases = şebeke fazları, line supply = şebeke beslemesi); "
+                "ramp-down time = yavaşlama süresi; ramp-up time / acceleration ramp = hızlanma süresi / hızlanma rampası; rounding times = yuvarlama süreleri; "
+                "overvoltage = aşırı gerilim; undervoltage = düşük gerilim; overcurrent = aşırı akım; inverter / converter = invertör; power supply = besleme; "
+                "power up = açılış; commissioning = devreye alma, recommission = yeniden devreye alın; memory card = bellek kartı; "
+                "factory settings = fabrika ayarları; fault = arıza; alarm = alarm; short circuit = kısa devre; ground fault = toprak hatası; load = yük; "
+                "motor = motor; torque = tork; speed = hız; setpoint = referans değeri; drive = sürücü; parameter = parametre; safety function = güvenlik fonksiyonu.")
+
+
+def translate_row(text, hint=None, lang="en", model=None):
+    """Numbered lines in, numbered Turkish lines out. hint = why the previous try of this line was refused."""
+    if is_gemma(model) and lang in NAMES and lang != "tr":
+        out = []
+        for l in text.split("\n"):
+            n, body = re.match(r"(\d+)\.\s*(.*)", l).groups()
+            out.append(f"{n}. {gemma_translate(body, lang, 'tr', model)}")
+        return "\n".join(out)
+    user = text if not hint else f"{text}\n\nYour previous translation of this line was rejected by an automatic check: {hint}. Translate it again and fix exactly that."
+    return chat(model or TR_MODEL, ROW_SYSTEM + (ROW_GLOSSARY if lang == "en" else ""), user, 240)
+
+
+def translate_row2(text, hint=None, lang="en"):
+    if TR_MODEL2.lower() == "none" or TR_MODEL2 == TR_MODEL:
+        raise RuntimeError("no second translator")
+    return translate_row(text, hint, lang, TR_MODEL2)
+
+
+translate_row.second = translate_row2
+
+
+BACK_SYSTEM = ("Translate each numbered Turkish line into English, literally and completely. "
+               "Output the SAME numbers, one English line per number, nothing else. Keep codes, numbers and quoted labels as they are.")
+
+
+def back_row(text):
+    """Turkish -> English, only to check that a translation still means what its source meant."""
+    return chat(TR_MODEL, BACK_SYSTEM, text, 240)

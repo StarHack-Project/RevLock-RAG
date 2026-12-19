@@ -1,9 +1,9 @@
 """Run the golden set through the real pipeline and print the metrics.
 
-  python src/eval/run_eval.py                 # real Ollama: vectors + LLM
-  python src/eval/run_eval.py --no-llm        # skip the LLM (fast; enough to calibrate retrieval and thresholds)
+  python src/eval/run_eval.py                 # real Ollama: query translation + vectors
   python src/eval/run_eval.py --bm25-only     # no Ollama at all
-Writes eval/results.json.
+  python src/eval/run_eval.py --translate-answers   # also render every answer in Turkish (slow: one model call per answer line)
+Writes eval/results.json. No model writes an answer, so the metrics do not depend on the answer model.
 """
 import argparse
 import json
@@ -26,7 +26,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", default=str(ROOT / "data" / "index"))
     ap.add_argument("--golden", default=str(ROOT / "eval" / "golden.jsonl"))
-    ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--translate-answers", action="store_true", help="also run the Turkish rendering of the answers")
     ap.add_argument("--bm25-only", action="store_true")
     ap.add_argument("--no-translate", action="store_true", help="search with the Turkish question as it is (for comparison)")
     ap.add_argument("--show", help="print the evidence chunks and the model answer for one golden id, e.g. G14")
@@ -34,7 +34,7 @@ def main(argv=None):
 
     pipeline.AUDIT = ROOT / "logs" / "eval_audit.jsonl"
     ret = retrieval.load(a.index, embed_fn=None if a.bm25_only else ollama.embed)
-    llm = (lambda q, h: "(LLM atlandı)") if a.no_llm or a.bm25_only else ollama.llm
+    tr_row, back_row = (ollama.translate_row, ollama.back_row) if a.translate_answers and not a.bm25_only else (None, None)
     translate = None if a.bm25_only or a.no_translate else ollama.translate
     if a.show:
         g = next(json.loads(l) for l in Path(a.golden).read_text(encoding="utf-8").splitlines() if json.loads(l)["id"] == a.show)
@@ -44,12 +44,13 @@ def main(argv=None):
         print(g["query"], f"\n-> aranan: {sq}\n{kind} top={top:.3f}")
         for c in hits:
             print(f"--- s.{c['page']} loto={c['loto_required']}\n{c['text'][:500]}")
-        print("--- model:", llm(g["query"], hits))
+        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, loto_confirmed=True, tr_row=tr_row, back_row=back_row)
+        print(f"--- cevap ({o['answer_mode']}, {o['reason']}):\n{o['answer']}")
         return
     rows = []
     for line in Path(a.golden).read_text(encoding="utf-8").splitlines():
         g = json.loads(line)
-        o = pipeline.run(g["query"], g["equipment_id"], ret, llm, translate=translate)
+        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, tr_row=tr_row, back_row=back_row)
         pages = [c["page"] for c in o["citations"]]
         rows.append({"id": g["id"], "expected": g["expected_behavior"], "got": o["behavior"], "ok": o["behavior"] == g["expected_behavior"],
                      "page_hit": (g["expected_page"] in pages) if g.get("expected_page") else None,
@@ -67,7 +68,7 @@ def main(argv=None):
          "answer_page_hit": pct(sum(bool(r["page_hit"]) for r in sub("answer")), len(sub("answer"))),
          "revision_lock_accuracy": pct(sum(r["revision_ok"] for r in rows), len(rows)),
          "latency_ms_p50": statistics.median(lat), "latency_ms_p95": lat[min(len(lat) - 1, int(0.95 * len(lat)))],
-         "mode": "bm25" if a.bm25_only else ("vectors" if a.no_llm else "vectors+llm")}
+         "mode": "bm25" if a.bm25_only else ("vectors+translated answers" if a.translate_answers else "vectors")}
     print(f"{'id':4} {'beklenen':10} {'sonuç':10} {'skor':>6}  neden / sayfalar")
     for r in rows:
         print(f"{r['id']:4} {r['expected']:10} {r['got']:10} {r['top_score']:6.3f}  {r['reason'][:26]:26} {r['pages']}{'' if r['ok'] else '   <-- HATA'}")

@@ -13,3 +13,6 @@ data/quarantine/
 data/users.json
 data/tls/
 data/auth_state.json
+logs/auto_check.txt
+logs/probe_results.md
+logs/probe_audit.jsonl

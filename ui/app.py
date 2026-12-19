@@ -4,6 +4,7 @@ Arayüz sadece yerel API ile konuşur; kural kararlarının hepsi API tarafında
 """
 import base64
 import os
+import re
 from pathlib import Path
 
 import requests
@@ -86,9 +87,37 @@ def ask_screen():
         if res["loto_required"]:
             st.info("LOTO onaylandı.")
         st.markdown(res["answer"])
-        st.caption("Bu cevap kılavuz tablosundan aynen alındı, yapay zekâ yorumu yok." if res.get("answer_mode") == "table_row" else "Bu cevabı yerel yapay zekâ yazdı: altındaki kılavuz alıntısıyla karşılaştır.")
+        st.caption({"table_row": "Kılavuzun kendi tablo satırı. ", "passage": "Kılavuzun ilgili bölümü. ", "note": "Onaylı saha notu: kılavuz değildir. "}.get(res.get("answer_mode"), "")
+                   + "Türkçe metni yerel yapay zekâ çevirdi; kod, sayı, ekran yazısı, yön ve terimler kaynakla satır satır otomatik doğrulandı. Orijinal İngilizce metin altta.")
+        if res.get("tr_debug"):
+            with st.expander("Çeviri ayrıntısı: hangi satır neden doğrulanamadı"):
+                st.json(res["tr_debug"])
         show_citations(res)
     st.caption("🔌 Ağ izole: " + ("evet" if res["network_isolated"] else "HAYIR — internet erişimi var"))
+
+
+LANGS = {"en": "İngilizce", "de": "Almanca", "fr": "Fransızca", "es": "İspanyolca", "it": "İtalyanca", "ru": "Rusça", "ar": "Arapça", "zh": "Çince",
+         "ja": "Japonca", "ko": "Korece", "tr": "Türkçe (zaten Türkçe: çevrilmedi)", "other": "belirlenemedi (model kendisi algıladı)"}
+
+
+def translate_screen():
+    st.subheader("Otomatik çeviri: her dilden Türkçeye")
+    txt = st.text_area("Metin (dili seçmen gerekmez)", key="trtxt", height=220, placeholder="Herhangi bir dilde metni yapıştır…")
+    if st.button("Türkçeye çevir", type="primary") and txt.strip():
+        with st.spinner("Çevriliyor ve satır satır doğrulanıyor…"):
+            r = call("POST", "/translate", json={"text": txt})
+        if r.ok:
+            SS.trres = r.json()
+        else:
+            SS.pop("trres", None)
+            st.error(r.json().get("detail", "Çeviri yapılamadı"))
+    res = SS.get("trres")
+    if res:
+        st.caption(f"Algılanan dil: {LANGS.get(res['lang'], res['lang'])}")
+        st.markdown(res["turkish"])
+        if res["failed"]:
+            with st.expander("Doğrulanamayan satırlar (kaynak dilde bırakıldı)"):
+                st.json(res["failed"])
 
 
 def note_screen():
@@ -100,7 +129,13 @@ def note_screen():
         if st.form_submit_button("Gönder"):
             r = call("POST", "/notes", json={"equipment_id": EQUIPMENT, "revision": rev, "summary": summary,
                                               "loto_steps": [s for s in steps.splitlines() if s.strip()]})
-            st.success(f"Gönderildi: {r.json()['note_id']} (pending_review)") if r.ok else st.error(r.json().get("detail"))
+            if not r.ok:
+                st.error(r.json().get("detail"))
+            else:
+                st.success(f"Gönderildi: {r.json()['note_id']} (pending_review)")
+                # shortcut: same words as store.NEEDS_LOTO, a hint only; the binding check is the engineer's approval
+                if not any(x.strip() for x in steps.splitlines()) and re.search(r"sök|değiştir|dokun|temas|gerilim|terminal|klemens", summary, re.I):
+                    st.warning("Not canlı ekipman işi anlatıyor görünüyor ama LOTO adımı yok: mühendis bunu LOTO adımı eklenmeden onaylayamaz.")
     st.subheader("Notlarım" if SS.role != "engineer" else "Tüm notlar")
     for n in call("GET", "/notes").json():
         st.markdown(f"`{n['note_id']}` · **{n['status']}** · {n['author_id']} · rev {n['revision']}\n\n{n['summary']}")
@@ -121,8 +156,10 @@ def review_screen():
             for col, label, dec in ((a, "✅ Onayla", "approved"), (b, "❌ Reddet", "rejected")):
                 if col.button(label, key=f"{dec}{n['note_id']}"):
                     r = call("POST", f"/notes/{n['note_id']}/review", json={"decision": dec})
-                    st.toast("Kaydedildi") if r.ok else st.error(r.json().get("detail"))
-                    st.rerun()
+                    if r.ok:
+                        st.rerun()
+                    st.error({"loto_steps_required": "Bu not canlı ekipman işi anlatıyor: LOTO adımı yok, onaylanamaz (reddedebilirsin).",
+                              "self_review": "Kendi notunu onaylayamazsın."}.get(r.json().get("detail"), r.json().get("detail")))
 
 
 if "token" not in SS:
@@ -137,7 +174,7 @@ with st.sidebar:
         SS.clear()
         st.rerun()
 
-tabs = ["Soru sor", "Saha notu"] + (["Not onayı"] if SS.role == "engineer" else [])
-for t, fn in zip(st.tabs(tabs), (ask_screen, note_screen, review_screen)):
+tabs = ["Soru sor", "Çeviri", "Saha notu"] + (["Not onayı"] if SS.role == "engineer" else [])
+for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, review_screen)):
     with t:
         fn()

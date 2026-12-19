@@ -3,6 +3,7 @@
 Everything before the LLM is deterministic code, so the LLM cannot talk its way around a guardrail.
 """
 import json
+import math
 import os
 import re
 import socket
@@ -13,7 +14,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
+sys.path.insert(0, str(Path(__file__).parent))
+import trans  # noqa: E402
 from abstention import ID_RE, REFUSAL, abstain  # noqa: E402
+from trans import FOOTER, check_line, render, stems, translate_units, translate_units_of, units_of  # noqa: E402,F401
 from loto_gate import loto_gate  # noqa: E402
 from revision_lock import revision_lock  # noqa: E402
 
@@ -35,38 +39,267 @@ def network_isolated():
     return _net[1]
 
 
-FA_ASKED = re.compile(r"\b[AF]\d{5}\b", re.I)
-FA_ROW = re.compile(r"[AF]\d{5}\s{2,}\S")  # a table row: the code, then at least two spaces, then the cause column
+CODE = r"(?:[AF]\d{5}|[pr]\d{4})"  # alarm/fault codes and parameters
+FA_ASKED = re.compile(r"\b" + CODE + r"\b", re.I)
+FA_ROW = re.compile(CODE + r"\s{2,}\S")  # a table row: the code, then at least two spaces, then the next column
+MIN_COVERAGE = float(os.getenv("MIN_COVERAGE", "0.2"))  # share of the question's content words (IDF-weighted) the chosen passage must contain: off-topic questions score 0.00-0.06, real ones 0.37-1.00 on the golden set
+PASSAGE_MAX = int(os.getenv("PASSAGE_MAX", "24"))  # lines of a manual passage that are translated and shown
+FA_LOOSE = re.compile(r"\b([AaFf])-?(\d{4,5})\b")
 
 
-def table_rows(query, hits):
-    """For alarm/fault codes in the question: the manual's own table row, verbatim. None unless EVERY asked code has a row."""
-    codes = list(dict.fromkeys(m.upper() for m in FA_ASKED.findall(query)))
+def normalize_codes(q):
+    """f1018 / F-1018 / f01018 -> F01018: a technician's typing must reach the same row as the manual's spelling."""
+    return FA_LOOSE.sub(lambda m: m.group(1).upper() + m.group(2).zfill(5), q)
+
+
+canon = lambda c: c.lower() if c[0] in "pPrR" else c.upper()
+
+
+def following(pool, c):
+    """The chunk after c in the same document and revision, or None."""
+    try:
+        n = pool[pool.index(c) + 1]
+    except (ValueError, IndexError):
+        return None
+    return n if n["source_type"] == "manual" and (n["doc_id"], n["revision"]) == (c["doc_id"], c["revision"]) else None
+
+
+def after_header(lines):
+    """A page that continues a table starts with the chapter breadcrumb and the 'Number Cause Remedy' header: skip them."""
+    return next((lines[k + 1:] for k, l in enumerate(lines[:6]) if re.match(r"Number\s+Cause", l)), lines)
+
+
+def take_row(lines, start=0):
+    """Lines of one table row from `start` up to the next row or the page footer -> (lines, reached_end_of_chunk)."""
+    crumb = lambda j: bool(trans.HEAD.match(lines[j])) or (j + 1 < len(lines) and bool(trans.HEAD.match(lines[j + 1])))  # a new section starts
+    j = start
+    while j < len(lines) and not (FA_ROW.match(lines[j]) or FOOTER.match(lines[j]) or crumb(j)):
+        j += 1
+    return lines[start:j], j == len(lines) or bool(FOOTER.match(lines[j]))
+
+
+def table_rows(query, hits, pool=()):
+    """For alarm/fault/parameter codes in the question: the manual's own table row, verbatim, continued into the next chunk or page when
+    the row runs past the chunk end. None unless EVERY asked code has a row. Row = (code, pages, lines, may_continue)."""
+    codes = list(dict.fromkeys(canon(m) for m in FA_ASKED.findall(query)))
     rows = []
     for code in codes:
         for c in (c for c in hits if c["source_type"] == "manual"):
             lines = c["text"].split("\n")
-            i = next((i for i, l in enumerate(lines) if re.match(code + r"\s{2,}\S", l)), None)
+            i = next((i for i, l in enumerate(lines) if re.match(re.escape(code) + r"\s{2,}\S", l)), None)
             if i is None:
                 continue
-            j = i + 1
-            while j < len(lines) and not FA_ROW.match(lines[j]):
-                j += 1
-            rows.append((code, c["page"], lines[i:j], j == len(lines)))
+            if code[0] in "pr":  # a parameter is its own line plus its wrapped lines; what follows it explains something else
+                k = i + 1
+                while k < len(lines) and lines[k].lstrip()[:1].islower() and not FOOTER.match(lines[k]) and not re.match(CODE, lines[k].lstrip()):
+                    k += 1
+                rows.append((code, [c["page"]], lines[i:k], False))
+                break
+            (block, more), pages, cur, hops = take_row(lines, i + 1), {c["page"]}, c, 0
+            block = [lines[i]] + block
+            while more and hops < 3:
+                nxt = following(pool, cur)
+                if not nxt:
+                    break
+                nl = after_header(nxt["text"].split("\n"))
+                more_lines, more = take_row(nl)
+                if more_lines:
+                    block += more_lines
+                    pages.add(nxt["page"])
+                cur, hops = nxt, hops + 1
+            rows.append((code, sorted(pages), block, more))
             break
         else:
             return None
     return rows or None
 
 
-def format_rows(rows):
-    out = []
-    for code, page, lines, at_end in rows:
-        body = "\n".join([re.sub(r"\s{2,}", "  |  ", lines[0].strip())] + [l.strip() for l in lines[1:]])
-        out.append(f"**{code}**: kılavuz tablosundaki satır (s.{page}, İngilizce, aynen)\n\n```\n{body}\n```")
+def row_text(lines):
+    return "\n".join([re.sub(r"\s{2,}", "  |  ", lines[0].strip())] + [l.strip() for l in lines[1:] if l.strip()])
+
+
+def row_units(lines):
+    """(cause, [(number or None, step text)]) of a table row. A short lowercase line after the code row is a wrapped cause ('... more than' / 'once')."""
+    first = re.split(r"\s{2,}", lines[0].strip(), maxsplit=2)
+    cause, raw = (first[1] if len(first) > 1 else ""), ([first[2]] if len(first) > 2 else [])
+    for l in (x.strip() for x in lines[1:]):
+        l = re.sub(r"^[●•]\s*", "", l)
+        if not l:
+            continue
+        if l[0].islower() and len(l) <= 25:
+            cause = (cause + " " + l).strip()
+        else:
+            raw.append(l)
+    steps = []
+    for l in raw:
+        n = re.match(r"(\d+)\.\s+", l)
+        steps.append((n.group(1) if n else None, l[n.end():] if n else l))
+    return cause, steps
+
+
+VERIFIED = "**Türkçe (kod, sayı, ekran yazısı, yön ve terimler kaynakla satır satır doğrulandı):**"
+
+
+def format_rows(rows, tr_row=None, back_row=None):
+    out, debug = [], []
+    for code, pages, lines, at_end in rows:
+        body = row_text(lines)
+        out.append(f"**{code}** (kılavuz s.{'–'.join(map(str, pages))})")
+        if code[0] in "pr":  # a parameter: description lines, not cause/remedy
+            first = re.split(r"\s{2,}", lines[0].strip(), maxsplit=1)
+            units = units_of("\n".join([first[1] if len(first) > 1 else ""] + lines[1:]), pdf=True)
+            tr, fails = translate_units_of(units, tr_row, back_row, "en", True)
+            debug += fails
+            text = render(units, tr) if any(tr) else ""
+        else:
+            cause, steps = row_units(lines)
+            src = ([cause] if cause else []) + [t for _, t in steps]
+            tr, fails = translate_units(src, tr_row, back_row, "en", True) if src else ([], [])
+            debug += fails
+            text = ""
+            if any(tr):
+                it = iter(tr)
+                show = lambda en, t: t or f"_(çevrilemedi)_ {en}"
+                lines_tr = [f"**Neden:** {show(cause, next(it))}", ""] if cause else []
+                lines_tr += ["**Çözüm:**", ""]  # blank lines: Markdown joins single newlines into one paragraph
+                lines_tr += [f"{n + '.' if n else '-'} {show(t, next(it))}" for n, t in steps]
+                text = "\n".join(lines_tr)
+        out.append(f"{VERIFIED}\n\n{text}" if text else "Türkçe çeviri doğrulanamadı, yalnızca kılavuzun kendi satırı gösteriliyor.")
+        out.append(f"**Kılavuzdaki orijinal satır (aynen, İngilizce):**\n\n```\n{body}\n```")
         if at_end:
-            out.append("⚠️ Satır sayfanın sonunda bitiyor, devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
-    return "\n\n".join(out)
+            out.append("➡️ Satırın devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
+    return "\n\n".join(out), debug
+
+
+# ---- questions without a code: the passage of the manual that covers the question ---------------------------------------
+_df = {}
+
+
+def idf_of(pool):
+    """stem -> IDF over the manual chunks of this revision. shortcut: cached by (length, first chunk), recomputed when the manual changes."""
+    key = (len(pool), id(pool[0])) if pool else None
+    if key not in _df:
+        docs = [stems(c["text"]) for c in pool if c["source_type"] == "manual"]
+        df = {}
+        for d in docs:
+            for w in d:
+                df[w] = df.get(w, 0) + 1
+        _df.clear()
+        _df[key] = (len(docs), df)
+    return _df[key]
+
+
+def coverage(q_stems, text, pool):
+    """Share (IDF-weighted) of the question's content words that the text contains. A word the manual never uses counts against it."""
+    n, df = idf_of(pool)
+    w = lambda s: math.log((n + 1) / (df.get(s, 0) + 0.5))
+    return sum(w(s) for s in q_stems & stems(text)) / sum(w(s) for s in q_stems) if q_stems else 1.0
+
+
+def is_table(c):
+    return len([l for l in c["text"].split("\n") if re.match(r"[AF]\d{5}\s{2,}\S", l)]) >= 2
+
+
+def table_row_cov(q, chunk, pool):
+    """(coverage, code) of the row of an alarm/fault table that best matches the question."""
+    rows, cur = [], None
+    for l in chunk["text"].split("\n"):
+        if FA_ROW.match(l):
+            cur = [l]
+            rows.append(cur)
+        elif cur is not None and not FOOTER.match(l):
+            cur.append(l)
+    return max(((coverage(q, " ".join(r), pool), re.match(CODE, r[0]).group(0)) for r in rows), default=(0.0, None))
+
+
+def best_chunk(search_q, hits, pool):
+    """The manual hit that covers the question best -> (chunk, coverage, code). For an alarm table the unit is one row, and code names it."""
+    q = stems(search_q)
+    scored = []
+    for i, c in enumerate(hits):
+        if c["source_type"] == "manual":
+            cov, code = table_row_cov(q, c, pool) if is_table(c) else (coverage(q, c["text"], pool), None)
+            scored.append((cov, -i, c, code))
+    if not scored:
+        return None, 0.0, None
+    cov, _, c, code = max(scored, key=lambda x: x[:2])
+    return c, cov, code
+
+
+def level(heading_pre):
+    return heading_pre.strip().count(".") + 1
+
+
+def manual_passage(start, pool):
+    """Units of the chunk plus the following chunks of the same section, cut at a unit boundary. -> (units, chunks used, cut)"""
+    units = units_of(start["text"], pdf=True, crumbs=True)
+    head = next((u for u in units[:1] if u["kind"] == "h"), None)
+    top = level(head["pre"]) if head else 99  # no heading at the top of the chunk: the next heading of any level ends the passage
+    used, cur = [start], start
+    n = lambda us: sum(u["kind"] != "blank" for u in us)
+    while n(units) < PASSAGE_MAX:
+        nxt = following(pool, cur)
+        if not nxt:
+            return units, used, False
+        more = units_of(nxt["text"], pdf=True, crumbs=True)
+        stop = None
+        for k, u in enumerate(more):
+            if u["kind"] == "h" and (not head or u["pre"] != head["pre"]) and level(u["pre"]) <= top:
+                stop = k
+                break
+        if more and more[0]["kind"] == "h" and head and more[0]["pre"] == head["pre"]:
+            more = more[1:]  # the same section on the next page: its heading repeats
+            stop = None if stop is None else stop - 1
+        more = more if stop is None else more[:stop]
+        if more and more[0]["kind"] == "p" and not more[0]["pre"] and more[0]["text"][:1].islower() and units[-1]["kind"] == "p" \
+                and not units[-1]["text"].endswith((".", ":", "!", "?")):
+            units[-1]["text"] += " " + more[0]["text"]  # a sentence that the chunk boundary cut in two
+            more = more[1:]
+        units += more
+        used.append(nxt)
+        if stop is not None:
+            return units, used, False
+        cur = nxt
+    cut = [u for u in units if u["kind"] != "blank"][PASSAGE_MAX:]
+    if cut:
+        kept, count = [], 0
+        for u in units:
+            count += u["kind"] != "blank"
+            if count > PASSAGE_MAX:
+                break
+            kept.append(u)
+        units = kept
+    return units, used, bool(cut)
+
+
+def format_passage(start, pool, tr_row, back_row):
+    units, used, cut = manual_passage(start, pool)
+    tr, fails = translate_units_of(units, tr_row, back_row, "en", True)
+    pages = sorted({c["page"] for c in used})
+    title = next((u for u in units if u["kind"] == "h"), None)
+    out = [f"**Kılavuz s.{'–'.join(map(str, pages))}**" + (f" · bölüm {title['pre'].strip()}" if title else "")]
+    out.append(f"{VERIFIED}\n\n{render(units, tr)}" if any(tr) or any(u["kind"] == "sig" for u in units) else "Türkçe çeviri doğrulanamadı, yalnızca kılavuzun kendi metni gösteriliyor.")
+    original = "\n".join(u["pre"] + u["text"] if u["kind"] != "blank" else "" for u in units)
+    out.append(f"**Kılavuzdaki orijinal metin (İngilizce):**\n\n```\n{original}\n```")
+    if cut:
+        out.append(f"➡️ Bölümün devamı için kılavuz s.{pages[-1]} ve sonrasına bak.")
+    return "\n\n".join(out), fails, used
+
+
+TR_STOP = set("nasıl nedir için olan gibi hangi yapmalı yapılır ne ve ile bir bu şu mı mi mu mü kadar sonra önce çok daha".split())
+
+
+def note_ok(query, c):
+    """An approved field note is shown when it shares a code or at least two content words with the question."""
+    if {x.lower() for x in ID_RE.findall(query)} & {x.lower() for x in ID_RE.findall(c["text"])}:
+        return True
+    words = lambda t: {w[:5] for w in trans.tok(t.lower()) if len(w) > 3 and w not in TR_STOP}
+    return len(words(query) & words(c["text"])) >= 2
+
+
+def format_notes(notes):
+    body = lambda c: re.sub(r"^Saha notu \(onaylı, [^)]*\): ", "", c["text"])  # the store's own prefix: the heading says it already
+    return "\n\n".join(f"**🛠️ Onaylı saha notu** `{c['doc_id']}` (kılavuz değildir; kılavuzla çelişirse kılavuz geçerlidir)\n\n{body(c)}" for c in notes)
 
 
 def audit(record):
@@ -75,35 +308,49 @@ def audit(record):
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
 
 
-def run(query, equipment_id, retriever, llm, revision=None, loto_confirmed=False, translate=None, user=None):
-    """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question."""
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None):
+    """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
+    No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
+    query = normalize_codes(query)
     search_q = translate(query) if translate else query
     search_q += "".join(" " + i for i in ID_RE.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
     kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
     hits, top, kind = retriever.search(search_q, kept)
     ab, why = abstain(query, hits, top, MIN_SCORE[kind])
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
-    answer, mode = None, None
+    answer, mode, tr_debug = None, None, []
     if ab:
         behavior, answer = "abstain", REFUSAL
     elif gate["required"] and not loto_confirmed:
         behavior = "loto_gate"
     else:
-        rows = table_rows(query, hits)
-        if rows:  # no LLM: nothing to paraphrase wrongly (the model once turned "increase the ramp-down time" into "increase the DC-link voltage")
-            behavior, answer, mode = "answer", format_rows(rows), "table_row"
-            hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in {r[1] for r in rows}]
+        behavior, notes = "answer", [c for c in hits if c["source_type"] != "manual" and note_ok(query, c)]
+        rows = table_rows(query, hits, kept)
+        start, cov, code = best_chunk(search_q, hits, kept) if not rows else (None, 1.0, None)
+        if start and cov >= MIN_COVERAGE and code:  # the best chunk is an alarm table: answer with the row that matches the question
+            rows = table_rows(code, [start], kept)
+        if rows:
+            answer, tr_debug = format_rows(rows, tr_row, back_row)
+            mode = "table_row"
+            pages = {p for r in rows for p in r[1]}  # the row's pages, including the page it continues on
+            hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in pages] + [c for c in kept if c["page"] in pages and c not in hits]
+        elif start and cov >= MIN_COVERAGE:
+            answer, tr_debug, hits = format_passage(start, kept, tr_row, back_row)
+            mode = "passage"
+        elif notes:
+            mode = "note"
         else:
-            behavior, answer, mode = "answer", llm(query, hits), "llm"
-        if REFUSAL in answer:  # second line of defence: the model says the evidence does not cover the question (also when it appends the sentence to an answer: a half-answer is not an answer)
-            ab, why, behavior, answer = True, "llm_refused", "abstain", REFUSAL
+            ab, why, behavior, answer, hits = True, f"no_matching_passage:{cov:.2f}", "abstain", REFUSAL, []
+        if notes and not ab:
+            answer = (answer + "\n\n" if answer else "") + format_notes(notes)
+            hits = hits + notes
     cites = [] if ab else sorted({(c["doc_id"], c["revision"], c["page"], c["source_type"]) for c in hits}, key=lambda x: (x[3] != "manual", x[2]))
     excerpt = {}  # the manual's own words under the answer: the technician checks the source, not the model's paraphrase
     for c in hits:
         excerpt.setdefault((c["doc_id"], c["revision"], c["page"], c["source_type"]), c["text"][:600])
     out = {"audit_id": uuid.uuid4().hex[:12], "behavior": behavior, "answer": answer, "reason": why,
-           "answer_mode": mode, "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
+           "answer_mode": mode, "tr_debug": tr_debug, "abstained": ab, "loto_required": gate["required"], "loto_pages": gate["pages"],
            "citations": [{"doc_id": d, "revision": r, "page": p, "source_type": t, "excerpt": excerpt[(d, r, p, t)]} for d, r, p, t in cites],
            "search_query": search_q, "revision": kept[0]["revision"] if kept else None, "top_score": round(top, 3), "score_kind": kind,
            "network_isolated": network_isolated(), "latency_ms": round((time.perf_counter() - t0) * 1000)}

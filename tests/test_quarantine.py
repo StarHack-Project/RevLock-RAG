@@ -32,7 +32,7 @@ def ask(q, notes=True, **kw):
     filler = [manual(f"unrelated page {i} about fans and filters", page=10 + i) for i in range(4)]  # BM25 idf is 0 on a 2-chunk corpus
     ret = retrieval.Retriever([manual("F30001 Overcurrent. Check the motor cable")] + filler)
     ret = ret.with_notes(store.approved_chunks()) if notes else ret
-    return pipeline.run(q, "EQ1", ret, lambda q_, h: "ok", **kw)
+    return pipeline.run(q, "EQ1", ret, **kw)
 
 
 def test_pending_and_rejected_notes_never_reach_the_index():
@@ -46,7 +46,7 @@ def test_pending_and_rejected_notes_never_reach_the_index():
 def test_approved_note_is_retrievable_and_cited_as_field_note():
     n = note()
     store.review(n["note_id"], "eng1", "approved")
-    out = ask("F30001 motor kablosu gevşek sıkıldı")
+    out = ask("F30001 motor kablosu gevşek sıkıldı", translate=lambda q: q + " cable")  # the manual is English: the real search question is translated
     assert {c["source_type"] for c in out["citations"]} == {"manual", "approved_field_note"}
 
 
