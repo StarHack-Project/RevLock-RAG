@@ -2,14 +2,14 @@
 import re
 
 REFUSAL = "Kanıt yetersiz — Mühendise Devret"
-ID_RE = re.compile(r"\b(?:[FA]\d{5}|[pr]\d{4})\b", re.I)  # shortcut: Siemens fault codes and parameters only
+ID_RE = re.compile(r"\b(?:[FA]\d{5}|[pr]\d{4})\b", re.I)  # default = the first manual's codes; the pipeline passes the machine's own pattern
 
 
-def abstain(query, chunks, top_score, min_score):
+def abstain(query, chunks, top_score, min_score, id_re=ID_RE):
     """Return (abstain, reason). chunks: retrieved evidence, best first."""
     if not chunks:
         return True, "low_score"
-    ids = ID_RE.findall(query)
+    ids = id_re.findall(query)
     text = " ".join(c["text"] for c in chunks).lower()
     missing = [i for i in ids if i.lower() not in text]
     if missing:

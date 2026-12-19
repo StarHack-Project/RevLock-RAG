@@ -25,3 +25,7 @@ Tamamen yerel (air-gapped) çalışan endüstriyel bakım asistanı. Çalışma 
 `eval/golden.jsonl` (17 soru: cevap, çekimser, LOTO kapısı, revizyon tuzakları) `src/eval/run_eval.py` ile gerçek indeks ve gerçek Ollama'ya karşı koşturulur; sonuç `eval/results.json`. `tools/probe.py` 30 soruluk elle yazılmış ek bir sınamadır. Birim testleri: `python -m pytest` (Ollama ve indeks gerekmez).
 
 Örnek doküman: Siemens SINAMICS G120C Operating Instructions, 09/2017, FW V4.7 SP9 (yerelde tutulur, repoya girmez).
+
+## Makine profili (çok makine)
+
+Boru hattı (revision_lock → arama → çekimserlik → LOTO kapısı → satır/pasaj → çeviri) her makine için aynıdır. Kılavuza bağlı üç değer `src/api/machine_profile.py` içinde öğrenilir ve `data/index/equipment.json` → `profile` alanında saklanır: `shapes` (tablo satırı kimlik kalıpları), `footer` (sayfa üst/alt bilgisi), `min_cosine` (ilgisiz sorularla ölçülen eşik). `pipeline.run(..., prof=...)` bunu bir `ContextVar` ile işleyen fonksiyonlara iletir. Profili olmayan makine açılışta kılavuzundan türetilir; ilk kılavuz (G120C) ayarlı değerlerini korur. Arama makine bazlıdır (makine başına BM25), kılavuzda geçmeyen kod-benzeri bir ifade sorulursa cevap verilmez. Tehlike denetimi (`loto_gate.py`) soru fiillerini ve kanıt metnindeki uyarıyı kendisi tarar.

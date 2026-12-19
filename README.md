@@ -54,7 +54,10 @@ python src/ingest/build_index.py --pdf data/manuals/pompa.pdf --doc-id KSB-ETANO
 - `--name`: arayüzde görünen makine adı; arama sorusunun çevirisinde de kullanılır.
 - `--lang`: kılavuzun dili (`en`, `de`, `fr`…); cevap bu dilden Türkçeye çevrilir. İngilizce dışındaki kılavuzlarda terim sözlüğü ve yön denetimi çalışmaz (yalnızca kod/sayı, ekran yazısı, yazı/uzunluk ve geri çeviri kontrolleri).
 - `data/index/equipment.json` içine elle `"examples": ["…", "…"]` yazarsan makineye özel örnek sorular arayüzde görünür.
-- Hata kodu kalıpları (F/A + 5 hane, p/r + 4 hane) Siemens'e özeldir; başka üreticilerde tablo satırı yolu çalışmaz, bölüm yolu çalışır. Her yeni kılavuz için eşikleri (`MIN_COSINE`, `MIN_COVERAGE`) 10–15 soruluk bir sınamayla doğrula.
+- Algoritma her makinede aynıdır; kılavuza göre değişen üç şey kılavuzun kendisinden öğrenilir ve `equipment.json` içindeki `profile` alanına yazılır: tablo satırı kod kalıpları (F01018, Q100, G54…), sayfa üst/alt bilgisi ve "bu makineyle ilgisiz soru" eşiği (ilgisiz sorularla ölçülür). Yeni kılavuz eklemek yeterlidir, elle ayar gerekmez. Eski bir kılavuz için: `python tools/profile_machines.py` (Ollama açık).
+- Bir makinenin sorusu başka makinenin kılavuzundan asla cevaplanmaz: arama ve BM25 makine bazındadır, kılavuzda geçmeyen kod sorulursa cevap uydurulmaz.
+- Tehlike (kilit/etiket) kartı makineden bağımsızdır: soru fiilleri (tr/en/de) ve kılavuzun kendi uyarı metni denetlenir.
+- Kod tablosu olmayan kılavuzlarda cevap bölüm metninden gelir (tablo satırı yolu kapalıdır).
 
 Kullanıcı ekle (parola gizli istenir, `data/users.json` git dışındadır):
 
@@ -123,3 +126,9 @@ StarHack 2026 ekibi (MCBÜ - CampusHack):
 - Baki Gökdeniz Parlak
 - Hüseyin Erdoğmuş
 - Murat Sait Ayyıldız
+
+## Hız (davranış değişmeden)
+
+- `tools/start_ollama.bat`: Ollama'yı paralel istek, modellerin bellekte kalması ve flash attention ile başlatır (önce tepsideki Ollama'yı kapat).
+- API açılınca arka planda her makine için sırayla örnek sorular, kod satırları ve bölüm metinleri önceden çevrilir; bir soru gelince ısınma durur.
+- `python tools/bench.py HAAS-MILL-NGC "soru"`: soğuk/sıcak gerçek süreyi ölçer.

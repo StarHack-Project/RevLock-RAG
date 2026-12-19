@@ -23,9 +23,8 @@ def _rrf(*rankings, k=60):
 
 class Retriever:
     def __init__(self, chunks, vecs=None, embed_fn=None):
-        self.chunks, self.embed_fn = chunks, embed_fn
+        self.chunks, self.embed_fn, self._subs = chunks, embed_fn, {}
         self.pos = {id(c): i for i, c in enumerate(chunks)}
-        self.bm25 = BM25Okapi([tok(c["text"].lower()) for c in chunks])
         self.vecs = None if vecs is None else vecs / np.linalg.norm(vecs, axis=1, keepdims=True)
 
     def with_notes(self, note_chunks):
@@ -35,14 +34,27 @@ class Retriever:
         vecs = None if self.vecs is None else np.vstack([self.vecs, np.array([self.embed_fn(c["text"]) for c in note_chunks], dtype="float32")])
         return Retriever(self.chunks + note_chunks, vecs, self.embed_fn)
 
-    def search(self, query, allowed, k=3):
+    def _sub(self, eq):
+        """BM25 over one machine's chunks only: IDF and speed are not shaped by the other manuals."""
+        if eq not in self._subs:
+            pos = [i for i, c in enumerate(self.chunks) if c["equipment_id"] == eq]
+            self._subs[eq] = (np.array(pos), BM25Okapi([tok(self.chunks[i]["text"].lower()) for i in pos]))
+        return self._subs[eq]
+
+    def search(self, query, allowed, k=3, id_re=ID_RE):
         """Return (hits, top_score, kind). kind is "cosine" with vectors, else "bm25"; "none" if nothing is allowed."""
         idx = [self.pos[id(c)] for c in allowed]
         if not idx:
             return [], 0.0, "none"
-        bm = self.bm25.get_scores(tok(query.lower()))
+        eqs = {self.chunks[i]["equipment_id"] for i in idx}
+        bm = np.zeros(len(self.chunks))
+        if len(eqs) == 1:  # the normal case: one machine
+            pos, sub = self._sub(next(iter(eqs)))
+            bm[pos] = sub.get_scores(tok(query.lower()))
+        else:
+            bm[:] = BM25Okapi([tok(c["text"].lower()) for c in self.chunks]).get_scores(tok(query.lower()))
         bm_rank = sorted((i for i in idx if bm[i] > 0), key=lambda i: -bm[i])  # zero-score chunks are filler, not evidence
-        ids = [x.lower() for x in ID_RE.findall(query)]
+        ids = [x.lower() for x in id_re.findall(query)]
         exact = [i for i in sorted(idx, key=lambda i: -bm[i]) if any(x in self.chunks[i]["text"].lower() for x in ids)]
         lists, top, kind = [exact, bm_rank[:50]], float(bm[bm_rank[0]]) if bm_rank else 0.0, "bm25"
         if self.vecs is not None:

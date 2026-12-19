@@ -8,7 +8,9 @@ instead of a doubtful Turkish one. Nothing here decides anything about safety: t
 import os
 import re
 
-FACT = re.compile(r"[pr]\d{4}|[AF]\d{5}|\d+(?:[.,]\d+)?", re.I)
+import machine_profile as profile
+
+FACT = re.compile(r"[A-Za-z]{1,3}\d{3,6}|\d+(?:[.,]\d+)?", re.I)  # any code-like token (F01018, p0294, Q100, M130) and every number must survive the translation
 FOREIGN = re.compile(r"[\u0370-\u03FF\u0400-\u04FF\u0590-\u06FF\u3000-\u9FFF\uAC00-\uD7AF]")  # Greek, Cyrillic, Hebrew/Arabic, CJK, Hangul
 tok = re.compile(r"\w+").findall
 BATCH = 20
@@ -271,7 +273,6 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
 HEAD = re.compile(r"^(\d+(?:\.\d+)+)\s+(\S.*)$")
 ENUM = re.compile(r"^(\d+)\.\s+(\S.*)$")
 BULLET = re.compile(r"^[●•▪☑◦-]\s*(\S.*)$")
-FOOTER = re.compile(r"(SINAMICS|Operating Instructions)")
 SENT = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ\"“])")
 
 
@@ -280,7 +281,7 @@ def units_of(text, pdf=False, crumbs=False):
     crumbs=True also drops the chapter breadcrumb at the top of a page (keeping its deepest numbered heading)."""
     raw = [re.sub(r"\s{2,}", " ", l.strip().replace("☑", "")).strip() for l in text.split("\n")]
     if pdf:
-        raw = [l for l in raw if l and "===" not in l and not FOOTER.match(l) and not re.fullmatch(r"\d{1,4}", l)]
+        raw = [l for l in raw if l and "===" not in l and not profile.now().footer.match(l) and not re.fullmatch(r"\d{1,4}", l)]
     if pdf and crumbs and len(raw) > 1 and HEAD.match(raw[1]) and not HEAD.match(raw[0]):  # "Chapter / 9.2 Section / 9.2.2 Subsection"
         lead = 1
         while lead < min(4, len(raw)) and HEAD.match(raw[lead]):

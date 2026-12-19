@@ -16,14 +16,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
 sys.path.insert(0, str(Path(__file__).parent))
 import trans  # noqa: E402
-from abstention import ID_RE, REFUSAL, abstain  # noqa: E402
-from trans import FOOTER, check_line, render, stems, translate_units, translate_units_of, units_of  # noqa: E402,F401
+import machine_profile as profile  # noqa: E402
+from abstention import REFUSAL, abstain  # noqa: E402
+from trans import check_line, render, stems, translate_units, translate_units_of, units_of  # noqa: E402,F401
 from loto_gate import loto_gate  # noqa: E402
 from revision_lock import revision_lock  # noqa: E402
 
 AUDIT = Path(os.getenv("AUDIT_LOG", "logs/audit.jsonl"))
 # shortcut: 0.55 sits between the off-topic questions (0.43-0.48) and the lowest valid code-free one (0.59) on the 17-row golden set; override with MIN_COSINE.
-MIN_SCORE = {"cosine": float(os.getenv("MIN_COSINE", "0.55")), "bm25": float(os.getenv("MIN_BM25", "1.0")), "none": 0.0}
+MIN_COSINE_ENV = os.getenv("MIN_COSINE")  # set: one threshold for every machine; unset: each machine's calibrated one (profile.py)
+MIN_SCORE = {"cosine": float(MIN_COSINE_ENV or "0.55"), "bm25": float(os.getenv("MIN_BM25", "1.0")), "none": 0.0}
 _net = [0.0, True]
 
 
@@ -39,20 +41,13 @@ def network_isolated():
     return _net[1]
 
 
-CODE = r"(?:[AF]\d{5}|[pr]\d{4})"  # alarm/fault codes and parameters
-FA_ASKED = re.compile(r"\b" + CODE + r"\b", re.I)
-FA_ROW = re.compile(CODE + r"\s{2,}\S")  # a table row: the code, then at least two spaces, then the next column
 MIN_COVERAGE = float(os.getenv("MIN_COVERAGE", "0.2"))  # share of the question's content words (IDF-weighted) the chosen passage must contain: off-topic questions score 0.00-0.06, real ones 0.37-1.00 on the golden set
 PASSAGE_MAX = int(os.getenv("PASSAGE_MAX", "24"))  # lines of a manual passage that are translated and shown
-FA_LOOSE = re.compile(r"\b([AaFf])-?(\d{4,5})\b")
 
 
 def normalize_codes(q):
-    """f1018 / F-1018 / f01018 -> F01018: a technician's typing must reach the same row as the manual's spelling."""
-    return FA_LOOSE.sub(lambda m: m.group(1).upper() + m.group(2).zfill(5), q)
-
-
-canon = lambda c: c.lower() if c[0] in "pPrR" else c.upper()
+    """f1018 / F-1018 / f01018 -> F01018 (the machine's own spelling): a technician's typing must reach the same row as the manual's."""
+    return profile.now().normalize(q)
 
 
 def following(pool, c):
@@ -73,15 +68,15 @@ def take_row(lines, start=0):
     """Lines of one table row from `start` up to the next row or the page footer -> (lines, reached_end_of_chunk)."""
     crumb = lambda j: bool(trans.HEAD.match(lines[j])) or (j + 1 < len(lines) and bool(trans.HEAD.match(lines[j + 1])))  # a new section starts
     j = start
-    while j < len(lines) and not (FA_ROW.match(lines[j]) or FOOTER.match(lines[j]) or crumb(j)):
+    while j < len(lines) and not (P().row.match(lines[j]) or P().footer.match(lines[j]) or crumb(j)):
         j += 1
-    return lines[start:j], j == len(lines) or bool(FOOTER.match(lines[j]))
+    return lines[start:j], j == len(lines) or bool(P().footer.match(lines[j]))
 
 
 def table_rows(query, hits, pool=()):
     """For alarm/fault/parameter codes in the question: the manual's own table row, verbatim, continued into the next chunk or page when
     the row runs past the chunk end. None unless EVERY asked code has a row. Row = (code, pages, lines, may_continue)."""
-    codes = list(dict.fromkeys(canon(m) for m in FA_ASKED.findall(query)))
+    codes = list(dict.fromkeys(P().canon(m) for m in P().ids.findall(query)))
     rows = []
     for code in codes:
         for c in (c for c in hits if c["source_type"] == "manual"):
@@ -91,7 +86,7 @@ def table_rows(query, hits, pool=()):
                 continue
             if code[0] in "pr":  # a parameter is its own line plus its wrapped lines; what follows it explains something else
                 k = i + 1
-                while k < len(lines) and lines[k].lstrip()[:1].islower() and not FOOTER.match(lines[k]) and not re.match(CODE, lines[k].lstrip()):
+                while k < len(lines) and lines[k].lstrip()[:1].islower() and not P().footer.match(lines[k]) and not re.match(P().code, lines[k].lstrip()):
                     k += 1
                 rows.append((code, [c["page"]], lines[i:k], False))
                 break
@@ -206,19 +201,19 @@ def coverage(q_stems, text, pool):
 
 
 def is_table(c):
-    return len([l for l in c["text"].split("\n") if re.match(r"[AF]\d{5}\s{2,}\S", l)]) >= 2
+    return len([l for l in c["text"].split("\n") if P().row.match(l)]) >= 2
 
 
 def table_row_cov(q, chunk, pool):
     """(coverage, code) of the row of an alarm/fault table that best matches the question."""
     rows, cur = [], None
     for l in chunk["text"].split("\n"):
-        if FA_ROW.match(l):
+        if P().row.match(l):
             cur = [l]
             rows.append(cur)
-        elif cur is not None and not FOOTER.match(l):
+        elif cur is not None and not P().footer.match(l):
             cur.append(l)
-    return max(((coverage(q, " ".join(r), pool), re.match(CODE, r[0]).group(0)) for r in rows), default=(0.0, None))
+    return max(((coverage(q, " ".join(r), pool), re.match(P().code, r[0]).group(0)) for r in rows), default=(0.0, None))
 
 
 def best_chunk(search_q, hits, pool):
@@ -301,7 +296,7 @@ TR_STOP = set("nasıl nedir için olan gibi hangi yapmalı yapılır ne ve ile b
 
 def note_ok(query, c):
     """An approved field note is shown when it shares a code or at least two content words with the question."""
-    if {x.lower() for x in ID_RE.findall(query)} & {x.lower() for x in ID_RE.findall(c["text"])}:
+    if {x.lower() for x in P().ids.findall(query)} & {x.lower() for x in P().ids.findall(c["text"])}:
         return True
     words = lambda t: {w[:5] for w in trans.tok(t.lower()) if len(w) > 3 and w not in TR_STOP}
     return len(words(query) & words(c["text"])) >= 2
@@ -318,7 +313,19 @@ def audit(record):
         f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False) + "\n")
 
 
-def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True, lang="en"):
+P = profile.now
+
+
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True, lang="en", prof=None):
+    """prof: the machine's profile (code shapes, page footer, calibrated threshold); None = the first manual's."""
+    token = profile.CURRENT.set(prof or profile.DEFAULT)
+    try:
+        return _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, back_row, quick, audit_it, lang)
+    finally:
+        profile.CURRENT.reset(token)
+
+
+def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, back_row, quick, audit_it, lang):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
@@ -330,11 +337,11 @@ def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, tra
         search_q = translate(query) if translate else query
     except Exception:  # local model down or timed out: search with the question as typed (codes still match), the guardrails are unaffected
         search_q, degraded = query, True
-    search_q += "".join(" " + i for i in ID_RE.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
+    search_q += "".join(" " + i for i in P().ids.findall(query) if i.lower() not in search_q.lower())  # a translator must not lose codes
     kept, _ = revision_lock(retriever.chunks, equipment_id, revision)
-    hits, top, kind = retriever.search(search_q, kept)
+    hits, top, kind = retriever.search(search_q, kept, id_re=P().ids)
     degraded = degraded or (retriever.vecs is not None and kind == "bm25" and bool(kept))  # the vector side failed inside search()
-    ab, why = abstain(query, hits, top, MIN_SCORE[kind])
+    ab, why = abstain(query, hits, top, (float(MIN_COSINE_ENV) if MIN_COSINE_ENV else P().min_cosine) if kind == "cosine" else MIN_SCORE[kind], id_re=P().ids)
     gate = {"required": False, "reasons": [], "pages": []} if ab else loto_gate(query, hits)
     answer, mode, tr_debug = None, None, []
     if ab:

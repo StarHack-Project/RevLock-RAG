@@ -76,4 +76,4 @@ def test_second_manual_is_added_not_overwritten_and_vectors_stay_aligned(tmp_pat
     chunks, vecs = bi.existing(out)
     assert sorted(c["doc_id"] for c in chunks) == ["A", "B"] and len(vecs) == 2
     reg = json.loads((out / "equipment.json").read_text(encoding="utf-8"))
-    assert reg["EQ-B"] == {"name": "Maschine B", "lang": "de"} and reg["EQ-A"]["name"] == "Machine A"
+    assert {k: reg["EQ-B"][k] for k in ("name", "lang")} == {"name": "Maschine B", "lang": "de"} and "profile" in reg["EQ-B"] and reg["EQ-A"]["name"] == "Machine A"

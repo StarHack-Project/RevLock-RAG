@@ -1,49 +1,80 @@
-"""Translate every alarm/fault/parameter row of the manual ahead of time, in the background, while nobody is asking.
+"""Translate a machine's manual ahead of time, in the background, while nobody is asking.
 
-It runs the normal pipeline for each code, so data/cache/chat.jsonl ends up with exactly what a technician's question would
-produce, and "F30002 ne demek?" answers in seconds. Nothing here changes an answer: it only fills the cache.
+Three steps per machine, most useful first: its example questions (the whole pipeline, question translation included), every
+table row with a code, then every section passage (in page order). It runs the normal pipeline functions, so data/cache/chat.jsonl
+ends up with exactly what a technician's question would produce, and the same question later answers in seconds.
+Nothing here changes an answer: it only fills the cache. It waits for a quiet moment and a technician's question always goes first.
 """
 import re
 import threading
 import time
 
+import machine_profile
 import pipeline
+import trans
+from revision_lock import revision_lock
 
-ROW = re.compile(r"^([AF]\d{5}|[pr]\d{4})\s{2,}\S", re.M)
-IDLE = 30  # seconds without a question before the next code is warmed
+IDLE = 30  # seconds without a question before the next item is warmed
 progress = {"done": 0, "total": 0, "running": False}
 
 
-def codes_of(retriever, equipment_id, prefixes=()):
-    found = {m for c in retriever.chunks if c["source_type"] == "manual" and c["equipment_id"] == equipment_id for m in ROW.findall(c["text"])}
+def codes_of(retriever, equipment_id, prefixes=(), prof=None):
+    row = re.compile(r"^(" + (prof or machine_profile.DEFAULT).code + r")\s{2,}\S", re.M)
+    found = {m for c in retriever.chunks if c["source_type"] == "manual" and c["equipment_id"] == equipment_id for m in row.findall(c["text"])}
     return sorted(c for c in found if not prefixes or any(c.lower().startswith(p.lower()) for p in prefixes))
 
 
-def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop=lambda: False, prefixes=(), idle=IDLE, log=print, lang="en"):
-    codes = codes_of(retriever, equipment_id, prefixes)
-    progress.update(done=0, total=len(codes), running=True)
+def passage_starts(retriever, equipment_id, prof=None):
+    """Chunks that open a numbered section: where a section answer starts."""
+    token = machine_profile.CURRENT.set(prof or machine_profile.DEFAULT)
+    try:
+        return [c for c in retriever.chunks if c["source_type"] == "manual" and c["equipment_id"] == equipment_id and c["status"] == "active"
+                and (u := trans.units_of(c["text"], pdf=True, crumbs=True)) and u[0]["kind"] == "h"]
+    finally:
+        machine_profile.CURRENT.reset(token)
+
+
+def warm_all(retriever, equipment_id, tr_row, back_row, busy=lambda: False, stop=lambda: False, prefixes=(), idle=IDLE, log=print, lang="en",
+             prof=None, translate=None, questions=(), passages=True):
+    prof = prof or machine_profile.DEFAULT
+    codes, starts = codes_of(retriever, equipment_id, prefixes, prof), (passage_starts(retriever, equipment_id, prof) if passages and not prefixes else [])
+    kept, _ = revision_lock(retriever.chunks, equipment_id)
+    jobs = [(q, lambda q=q: pipeline.run(q, equipment_id, retriever, loto_confirmed=True, user="warm", tr_row=tr_row, back_row=back_row, audit_it=False,
+                                          lang=lang, translate=translate, prof=prof)["tr_debug"]) for q in questions]
+    jobs += [(c, lambda c=c: pipeline.run(c, equipment_id, retriever, loto_confirmed=True, user="warm", tr_row=tr_row, back_row=back_row, audit_it=False,
+                                          lang=lang, prof=prof)["tr_debug"]) for c in codes]
+
+    def passage(c):
+        token = machine_profile.CURRENT.set(prof)
+        try:
+            return pipeline.format_passage(c, kept, tr_row, back_row, lang)[1]
+        finally:
+            machine_profile.CURRENT.reset(token)
+    jobs += [(f"s.{c['page']}", lambda c=c: passage(c)) for c in starts]
+    progress.update(done=0, total=len(jobs), running=True)
     t0 = time.time()
-    for code in codes:
+    for name, fn in jobs:
         while busy() and not stop():  # a technician's question always goes first
             time.sleep(idle / 6)
         if stop():
             break
         while True:
             t = time.time()
-            o = pipeline.run(code, equipment_id, retriever, loto_confirmed=True, user="warm", tr_row=tr_row, back_row=back_row, audit_it=False, lang=lang)
-            if not any(f.get("line") == "(tüm istek)" for f in o["tr_debug"]):  # the model was down: wait and try this code again
+            fails = fn()
+            if not any(f.get("line") == "(tüm istek)" for f in fails):  # the model was down: wait and try this item again
                 break
             if stop():
                 return
             time.sleep(60)
         progress["done"] += 1
-        log(f"[{progress['done']}/{len(codes)}] {code} {o['answer_mode']} {time.time() - t:.0f}s (toplam {time.time() - t0:.0f}s)")
+        log(f"[{progress['done']}/{len(jobs)}] {equipment_id} {name} {time.time() - t:.0f}s (toplam {time.time() - t0:.0f}s)")
     progress["running"] = False
 
 
-def start(retriever_fn, equipment_ids, tr_row, back_row, busy, log=print, lang_of=lambda eq: "en"):
-    """Daemon thread: warms each equipment's codes once after the API is up."""
+def start(retriever_fn, equipment_ids, tr_row, back_row, busy, log=print, lang_of=lambda eq: "en", prof_of=lambda eq: None, translate_of=lambda eq: None,
+          questions_of=lambda eq: ()):
+    """Daemon thread: warms each equipment once after the API is up."""
     def work():
         for eq in equipment_ids:
-            warm_all(retriever_fn(), eq, tr_row, back_row, busy=busy, log=log, lang=lang_of(eq))
+            warm_all(retriever_fn(), eq, tr_row, back_row, busy=busy, log=log, lang=lang_of(eq), prof=prof_of(eq), translate=translate_of(eq), questions=questions_of(eq))
     threading.Thread(target=work, daemon=True, name="warm-cache").start()

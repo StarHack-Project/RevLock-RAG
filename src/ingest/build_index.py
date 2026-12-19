@@ -13,9 +13,9 @@ import jsonschema
 import pymupdf
 
 SCHEMA = json.loads((Path(__file__).parents[2] / "schemas" / "chunk_metadata.json").read_text(encoding="utf-8"))
-CODE_RE = re.compile(r"\b[FA]\d{5}\b")  # shortcut: Siemens-style codes only, add patterns per vendor
-# "electric shock" counts only as a WARNING/DANGER heading: a plain mention in a comparison table is not a lockout warning
-LOTO_RE = re.compile(r"de-?energi|voltage-free|no-voltage|disconnect the line|residual charge|hazardous voltage|(?:WARNING|DANGER)\s*\n[^\n]*electric shock", re.I)
+CODE_RE = re.compile(r"\b[A-Za-z]\d{3,6}\b")  # any one-letter + digits identifier; the exact shapes of a machine are in its profile
+sys.path.insert(0, str(Path(__file__).parents[1] / "guardrails"))
+from loto_gate import HAZARD_TEXT as LOTO_RE  # noqa: E402  one definition of "energy/hazard warning" for ingest and for the gate
 MAX_CHARS = 900
 CTRL = re.compile(r"[\x00-\x08\x0b-\x1f]")
 
@@ -92,12 +92,12 @@ def existing(out):
     return chunks, (np.load(d / "embeddings.npy") if (d / "embeddings.npy").exists() else None)
 
 
-def register(out, equipment_id, name, lang, hints):
+def register(out, equipment_id, name, lang, hints, prof=None):
     """data/index/equipment.json: what the UI shows for a machine and how its questions and answers are translated."""
     f = Path(out) / "equipment.json"
     reg = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     reg[equipment_id] = {**reg.get(equipment_id, {}), "name": name or reg.get(equipment_id, {}).get("name") or equipment_id,
-                         "lang": lang, **({"hints": hints} if hints else {})}
+                         "lang": lang, **({"hints": hints} if hints else {}), **({"profile": prof} if prof else {})}
     f.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -128,13 +128,24 @@ def main(argv=None):
         sys.exit("Mevcut indeks vektörsüz: tüm kılavuzları --embed ile yeniden kur ya da bunu --embed olmadan ekle.")
     if idx and old_vecs is not None and not a.embed:
         sys.exit("Mevcut indeks vektörlü: yeni kılavuzu da --embed ile ekle (aksi halde arama bozulur).")
-    chunks = ingest(a.pdf, base, a.out, keep=[old[i] for i in idx])
+    keep = [old[i] for i in idx]
+    chunks = ingest(a.pdf, base, a.out, keep=keep)
+    vecs = None
     if a.embed:
         new = embed(chunks)
-        np.save(Path(a.out) / "embeddings.npy", new if not idx else np.vstack([old_vecs[idx], new]))
+        vecs = new if not idx else np.vstack([old_vecs[idx], new])
+        np.save(Path(a.out) / "embeddings.npy", vecs)
     elif (Path(a.out) / "embeddings.npy").exists():
         (Path(a.out) / "embeddings.npy").unlink()  # nothing else in the index: stale vectors of a replaced document
-    register(a.out, a.equipment, a.name, a.lang, a.hints)
+    sys.path.insert(0, str(Path(__file__).parents[1] / "api"))
+    import machine_profile  # the machine's own code shapes, page footer and "not about this machine" threshold, learned from its manual
+
+    mine = [i for i, c in enumerate([*keep, *chunks]) if c["equipment_id"] == a.equipment]
+    prof = machine_profile.derive([[*keep, *chunks][i] for i in mine])
+    if vecs is not None:
+        prof.min_cosine = machine_profile.calibrate(vecs[mine], lambda t: embed([{"text": t}])[0])
+    register(a.out, a.equipment, a.name, a.lang, a.hints, prof.dump())
+    print("profil:", prof.dump())
     print(f"{len(chunks)} chunks, {len({c['page'] for c in chunks})} pages -> {a.out}")
 
 

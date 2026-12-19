@@ -20,6 +20,7 @@ import retrieval
 import trans
 import store
 import users
+import machine_profile
 import warm
 
 INDEX = Path(os.getenv("INDEX_DIR", "data/index"))
@@ -33,6 +34,7 @@ def machine(equipment_id):
     e = EQUIP.get(equipment_id, {})
     legacy = equipment_id == "SINAMICS-G120C" and "name" not in e  # the project's first manual keeps its tuned wording
     return (None if legacy else e.get("name", equipment_id)), e.get("hints", ""), e.get("lang", "en")
+PROFILES = {e: machine_profile.of_machine(e, base.chunks, EQUIP) for e in {c["equipment_id"] for c in base.chunks}}
 _cache = {"mtime": None, "ret": base}
 app = FastAPI(title="RevLock RAG")
 
@@ -135,7 +137,11 @@ def start_warmup():
     """Fill the translation cache in the background (WARM_CACHE=0 turns it off). Answers are unchanged; repeated codes just come back faster."""
     if os.getenv("WARM_CACHE", "1") != "0" and base.vecs is not None:
         eqs = sorted({c["equipment_id"] for c in base.chunks if c["source_type"] == "manual"})
-        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy, lang_of=lambda eq: machine(eq)[2])
+        def tr_q(eq):
+            name, hints, _ = machine(eq)
+            return lambda q: ollama.translate(q, name, hints)
+        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy, lang_of=lambda eq: machine(eq)[2], prof_of=PROFILES.get, translate_of=tr_q,
+                   questions_of=lambda eq: EQUIP.get(eq, {}).get("examples", []))
 
 
 _jobs = {}  # job id -> {"user", "ts", "done", "result" | "error"}; in memory only, a job older than 30 min is dropped
@@ -145,7 +151,7 @@ _JOB_TTL = 1800
 def _run(a, u, **kw):
     name, hints, lang = machine(a.equipment_id)
     return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, lambda q: ollama.translate(q, name, hints), user=u["username"],
-                        tr_row=ollama.translate_row, back_row=ollama.back_row, lang=lang, **kw)
+                        tr_row=ollama.translate_row, back_row=ollama.back_row, lang=lang, prof=PROFILES.get(a.equipment_id), **kw)
 
 
 def _finish(job, a, u):
