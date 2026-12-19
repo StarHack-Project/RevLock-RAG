@@ -2837,40 +2837,40 @@
                   </div>
                   <div class="qr-field">
                     <label for="wbEq" data-i18n="wb.lblEq">Makine (equipment_id)</label>
-                    <input id="wbEq" class="qr-input mono" type="text" value="SINAMICS-G120C" required>
+                    <input id="wbEq" class="qr-input mono" type="text" value="SINAMICS-G120C" maxlength="64" required>
                   </div>
                 </div>
 
                 <div class="qr-form-row">
                   <div class="qr-field">
                     <label for="wbRev" data-i18n="wb.lblRev">Kılavuz Revizyonu</label>
-                    <input id="wbRev" class="qr-input mono" type="text" value="09/2017-FW4.7SP9" required>
+                    <input id="wbRev" class="qr-input mono" type="text" value="09/2017-FW4.7SP9" maxlength="64" required>
                   </div>
                   <div class="qr-field">
                     <label for="wbName" data-i18n="wb.lblName">Görünen Ad</label>
-                    <input id="wbName" class="qr-input" type="text" value="Siemens SINAMICS G120C">
+                    <input id="wbName" class="qr-input" type="text" value="Siemens SINAMICS G120C" maxlength="120">
                   </div>
                 </div>
 
                 <div id="wbFieldsLoto" class="qr-form-row">
                   <div class="qr-field">
                     <label for="wbLp" data-i18n="wb.lblLp">LOTO İzolasyon Noktası *</label>
-                    <input id="wbLp" class="qr-input mono" type="text" value="Q1-G120C">
+                    <input id="wbLp" class="qr-input mono" type="text" value="Q1-G120C" maxlength="64">
                   </div>
                   <div class="qr-field">
                     <label for="wbHz" data-i18n="wb.lblHz">Tehlike / Enerji Özeti *</label>
-                    <input id="wbHz" class="qr-input" type="text" value="400V AC / 5 dk DC bara deşarjı">
+                    <input id="wbHz" class="qr-input" type="text" value="400V AC / 5 dk DC bara deşarjı" maxlength="120">
                   </div>
                 </div>
 
                 <div id="wbFieldsEq" class="qr-form-row" hidden>
                   <div class="qr-field">
                     <label for="wbLoc" data-i18n="wb.lblLoc">Konum / Pano</label>
-                    <input id="wbLoc" class="qr-input" type="text" value="Hat 2 · Pano B4">
+                    <input id="wbLoc" class="qr-input" type="text" value="Hat 2 · Pano B4" maxlength="80">
                   </div>
                   <div class="qr-field">
                     <label for="wbSn" data-i18n="wb.lblSn">Seri No</label>
-                    <input id="wbSn" class="qr-input mono" type="text" value="S-G120C-2017-042">
+                    <input id="wbSn" class="qr-input mono" type="text" value="S-G120C-2017-042" maxlength="64">
                   </div>
                 </div>
 
@@ -2878,7 +2878,7 @@
                   <div class="qr-form-row">
                     <div class="qr-field">
                       <label for="wbDoc" data-i18n="wb.lblDoc">Doküman ID</label>
-                      <input id="wbDoc" class="qr-input mono" type="text" value="G120C-OP-2017">
+                      <input id="wbDoc" class="qr-input mono" type="text" value="G120C-OP-2017" maxlength="64">
                     </div>
                     <div class="qr-field">
                       <label for="wbPg" data-i18n="wb.lblPg">Sayfa No</label>
@@ -2887,7 +2887,7 @@
                   </div>
                   <div class="qr-field">
                     <label for="wbExcerpt" data-i18n="wb.lblExcerpt">Resmi Kılavuz Satırı (16-hex SHA-256 üretilir)</label>
-                    <input id="wbExcerpt" class="qr-input" type="text" value="F30002 DC-link overvoltage: Increase ramp-down time.">
+                    <input id="wbExcerpt" class="qr-input" type="text" value="F30002 DC-link overvoltage: Increase ramp-down time." maxlength="400">
                   </div>
                 </div>
 
@@ -4612,8 +4612,34 @@ streamlit run ui/app.py</code></pre>
         tamperedBackup: null,
         currentMinted: null,
         currentVerifiedTag: null,
-        currentLotoToken: null
+        currentLotoToken: null,
+        lastVerdict: null
       };
+
+      function escHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function wbEnsureEquipmentOption(eq, rev) {
+        if (!eq) return;
+        if (!wbState.activeRevs[eq] && rev) {
+          wbState.activeRevs[eq] = rev;
+        }
+        if (wbActiveEqSelect) {
+          const exists = Array.prototype.some.call(wbActiveEqSelect.options, function (o) { return o.value === eq; });
+          if (!exists) {
+            const opt = document.createElement("option");
+            opt.value = eq;
+            opt.textContent = eq;
+            wbActiveEqSelect.appendChild(opt);
+          }
+        }
+      }
 
       function wbRandomHex(len) {
         let s = "";
@@ -4673,7 +4699,10 @@ streamlit run ui/app.py</code></pre>
         } else if (t === "audit") {
           payload.doc = (opts.doc || "MANUAL-DOC").trim();
           payload.pg = Number(opts.pg) || 1;
-          payload.sha = sha256Hex(opts.excerpt || "manual").slice(0, 16);
+          payload.sha = opts.sha ? String(opts.sha).trim().slice(0, 16) : sha256Hex(opts.excerpt || "manual").slice(0, 16);
+        }
+        if (!opts.skipActiveRevRegister) {
+          wbEnsureEquipmentOption(payload.eq, payload.rev);
         }
         const token = wbSignPayload(payload);
         const rec = {
@@ -4699,6 +4728,10 @@ streamlit run ui/app.py</code></pre>
         } catch (err) {
           wbAppendAudit("qr_verify_rejected", "MALFORMED");
           return { ok: false, status: "MALFORMED", payload: null, msgTr: "Payload JSON çözülemedi.", msgEn: "Payload JSON could not be decoded." };
+        }
+        if (!payload || typeof payload !== "object" || Array.isArray(payload) || !payload.kid) {
+          wbAppendAudit("qr_verify_rejected", "MALFORMED");
+          return { ok: false, status: "MALFORMED", payload: null, msgTr: "Payload geçerli bir RLQR1 nesnesi değil.", msgEn: "Payload is not a valid RLQR1 object." };
         }
         const secret = wbState.keys[payload.kid];
         if (!secret) {
@@ -4842,6 +4875,7 @@ streamlit run ui/app.py</code></pre>
         wbTabs.forEach(function (t) {
           const sel = t.getAttribute("data-wb-tab") === name;
           t.setAttribute("aria-selected", sel ? "true" : "false");
+          t.setAttribute("tabindex", sel ? "0" : "-1");
         });
         wbPanels.forEach(function (p) {
           p.hidden = p.id !== "wb-panel-" + name;
@@ -4850,8 +4884,22 @@ streamlit run ui/app.py</code></pre>
         if (name === "audit") wbRenderAudit();
       }
 
-      wbTabs.forEach(function (t) {
+      const wbTabsArr = Array.prototype.slice.call(wbTabs);
+      wbTabsArr.forEach(function (t, idx) {
+        t.setAttribute("tabindex", t.getAttribute("aria-selected") === "true" ? "0" : "-1");
         t.addEventListener("click", function () { wbSwitchTab(t.getAttribute("data-wb-tab")); });
+        t.addEventListener("keydown", function (e) {
+          let nextIdx = null;
+          if (e.key === "ArrowRight") nextIdx = (idx + 1) % wbTabsArr.length;
+          else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + wbTabsArr.length) % wbTabsArr.length;
+          else if (e.key === "Home") nextIdx = 0;
+          else if (e.key === "End") nextIdx = wbTabsArr.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            wbSwitchTab(wbTabsArr[nextIdx].getAttribute("data-wb-tab"));
+            wbTabsArr[nextIdx].focus();
+          }
+        });
       });
 
       /* 4 Kartı Tıklanabilir Yap (Süs Değil, Direkt İşlev!) */
@@ -4884,7 +4932,13 @@ streamlit run ui/app.py</code></pre>
 
       function wbShowMinted(rec) {
         wbState.currentMinted = rec;
-        const qver = wbDrawSticker(wbCanvas, rec);
+        let qver = "?";
+        try {
+          qver = wbDrawSticker(wbCanvas, rec);
+        } catch (err) {
+          if (wbPreviewMeta) wbPreviewMeta.textContent = currentLang === "tr" ? "QR yükü çok uzun — metni kısaltın" : "QR payload too long — shorten fields";
+          return;
+        }
         if (wbMintedToken) wbMintedToken.value = rec.token;
         if (wbPreviewMeta) wbPreviewMeta.textContent = rec.tag_id + " · " + rec.equipment_id + " · rev " + rec.revision;
         if (wbQrVerBadge) wbQrVerBadge.textContent = "ISO QR v" + qver + " · " + rec.kid;
@@ -4933,11 +4987,13 @@ streamlit run ui/app.py</code></pre>
       const wbMintStaleBtn = document.getElementById("wbMintStaleBtn");
       if (wbMintStaleBtn) {
         wbMintStaleBtn.addEventListener("click", function () {
-          document.getElementById("wbRev").value = "06/2015-FW4.5";
+          const eqVal = (document.getElementById("wbEq").value || "SINAMICS-G120C").trim();
+          const curActive = wbState.activeRevs[eqVal] || "09/2017-FW4.7SP9";
+          const staleRev = curActive === "06/2015-FW4.5" ? "01/2014-LEGACY" : "06/2015-FW4.5";
           const rec = wbMintRecord({
             type: wbTagType.value,
-            eq: document.getElementById("wbEq").value || "SINAMICS-G120C",
-            rev: "06/2015-FW4.5",
+            eq: eqVal,
+            rev: staleRev,
             name: document.getElementById("wbName").value,
             lp: document.getElementById("wbLp").value,
             hz: document.getElementById("wbHz").value,
@@ -4945,7 +5001,8 @@ streamlit run ui/app.py</code></pre>
             sn: document.getElementById("wbSn").value,
             doc: document.getElementById("wbDoc").value,
             pg: document.getElementById("wbPg").value,
-            excerpt: document.getElementById("wbExcerpt").value
+            excerpt: document.getElementById("wbExcerpt").value,
+            skipActiveRevRegister: true
           });
           wbShowMinted(rec);
         });
@@ -4986,6 +5043,7 @@ streamlit run ui/app.py</code></pre>
       function wbExecuteVerify() {
         if (!wbVerifyInput) return;
         const v = wbVerifyRaw(wbVerifyInput.value);
+        wbState.lastVerdict = v;
         wbState.currentVerifiedTag = v.ok ? v.payload : null;
         wbState.currentLotoToken = null;
         if (wbLotoResult) wbLotoResult.hidden = true;
@@ -5019,6 +5077,16 @@ streamlit run ui/app.py</code></pre>
       const wbTamperBtn = document.getElementById("wbTamperBtn");
       if (wbTamperBtn) wbTamperBtn.addEventListener("click", function () {
         const s = wbVerifyInput.value.trim();
+        const m = s.match(/RLQR1\.[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)/);
+        if (m) {
+          const tokStart = s.indexOf(m[0]);
+          const sigStart = tokStart + m[0].lastIndexOf(".") + 1;
+          const idx = sigStart + Math.max(0, m[1].length - 3);
+          const ch = s.charAt(idx) === "A" ? "B" : "A";
+          wbVerifyInput.value = s.slice(0, idx) + ch + s.slice(idx + 1);
+          wbExecuteVerify();
+          return;
+        }
         if (s.length < 15) return;
         const idx = s.length - 3;
         const ch = s.charAt(idx) === "A" ? "B" : "A";
@@ -5036,8 +5104,27 @@ streamlit run ui/app.py</code></pre>
           if (!nr) return;
           wbState.activeRevs[eq] = nr;
           wbAppendAudit("active_revision_changed", eq + " → " + nr);
-          wbExecuteVerify();
+          if (wbVerifyInput && wbVerifyInput.value.trim()) {
+            wbExecuteVerify();
+          } else {
+            wbRenderAudit();
+          }
         });
+      }
+
+      function wbShowUploadWarn(titleTr, titleEn, subTr, subEn) {
+        wbState.lastVerdict = null;
+        wbState.currentVerifiedTag = null;
+        wbState.currentLotoToken = null;
+        if (wbLotoGateBox) wbLotoGateBox.hidden = true;
+        if (wbLotoResult) wbLotoResult.hidden = true;
+        if (wbConsumeLotoBtn) wbConsumeLotoBtn.disabled = true;
+        if (wbDecodedJson) wbDecodedJson.textContent = "{}";
+        wbVerdictBox.className = "alert-strip alert-strip-warn";
+        wbVerdictBox.style.cssText = "";
+        wbVerdictIcon.textContent = "⚠️";
+        wbVerdictTitle.textContent = currentLang === "tr" ? titleTr : titleEn;
+        wbVerdictSub.textContent = currentLang === "tr" ? subTr : subEn;
       }
 
       const wbUploadPng = document.getElementById("wbUploadPng");
@@ -5047,6 +5134,7 @@ streamlit run ui/app.py</code></pre>
           if (!f) return;
           const reader = new FileReader();
           reader.onload = function () {
+            wbUploadPng.value = "";
             const u8 = new Uint8Array(reader.result);
             const fromMeta = pngReadText(u8, "RevLockQR");
             if (fromMeta) {
@@ -5062,17 +5150,28 @@ streamlit run ui/app.py</code></pre>
                   wbVerifyInput.value = codes[0].rawValue;
                   wbExecuteVerify();
                 } else {
-                  wbVerdictBox.className = "alert-strip alert-strip-warn";
-                  wbVerdictIcon.textContent = "⚠️";
-                  wbVerdictTitle.textContent = currentLang === "tr" ? "Görselde QR bulunamadı" : "No QR found in image";
-                  wbVerdictSub.textContent = currentLang === "tr" ? "Stüdyodan indirdiğiniz PNG etiketi veya net bir QR görseli yükleyin." : "Upload a sticker PNG downloaded from the studio or a clear QR image.";
+                  wbShowUploadWarn(
+                    "Görselde QR bulunamadı",
+                    "No QR found in image",
+                    "Stüdyodan indirdiğiniz PNG etiketi veya net bir QR görseli yükleyin.",
+                    "Upload a sticker PNG downloaded from the studio or a clear QR image."
+                  );
                 }
-              }).catch(function () {});
+              }).catch(function () {
+                wbShowUploadWarn(
+                  "Görsel çözülemedi",
+                  "Image could not be decoded",
+                  "Geçerli bir PNG/JPG QR etiketi yükleyin.",
+                  "Please upload a valid PNG/JPG QR sticker."
+                );
+              });
             } else {
-              wbVerdictBox.className = "alert-strip alert-strip-warn";
-              wbVerdictIcon.textContent = "⚠️";
-              wbVerdictTitle.textContent = currentLang === "tr" ? "Tarayıcıda BarcodeDetector yok" : "BarcodeDetector unavailable";
-              wbVerdictSub.textContent = currentLang === "tr" ? "Bu stüdyodan indirdiğiniz PNG etiketleri her tarayıcıda çevrimdışı çözülür." : "PNG stickers downloaded from this studio decode offline in every browser.";
+              wbShowUploadWarn(
+                "Tarayıcıda BarcodeDetector yok",
+                "BarcodeDetector unavailable",
+                "Bu stüdyodan indirdiğiniz PNG etiketleri her tarayıcıda çevrimdışı çözülür.",
+                "PNG stickers downloaded from this studio decode offline in every browser."
+              );
             }
           };
           reader.readAsArrayBuffer(f);
@@ -5130,8 +5229,8 @@ streamlit run ui/app.py</code></pre>
           item.className = "qr-reg-item";
           const stClass = rec.status === "active" ? "chip chip-accent" : (rec.status === "revoked" ? "chip chip-danger" : "chip chip-warn");
           const info = document.createElement("div");
-          info.innerHTML = "<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;\"><span class=\"" + stClass + "\">" + rec.status.toUpperCase() + "</span><span class=\"chip\">" + rec.tag_type.toUpperCase() + "</span><span class=\"chip\">rev " + rec.revision + "</span><code style=\"font-size:0.78rem;color:var(--text-muted);\">" + rec.tag_id + "</code></div>"
-            + "<div style=\"font-weight:600;color:var(--text-primary);\">" + rec.equipment_id + (rec.payload.lp ? " · LOTO " + rec.payload.lp : "") + "</div>";
+          info.innerHTML = "<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;\"><span class=\"" + stClass + "\">" + escHtml(rec.status.toUpperCase()) + "</span><span class=\"chip\">" + escHtml(rec.tag_type.toUpperCase()) + "</span><span class=\"chip\">rev " + escHtml(rec.revision) + "</span><code style=\"font-size:0.78rem;color:var(--text-muted);\">" + escHtml(rec.tag_id) + "</code></div>"
+            + "<div style=\"font-weight:600;color:var(--text-primary);\">" + escHtml(rec.equipment_id) + (rec.payload.lp ? " · LOTO " + escHtml(rec.payload.lp) : "") + "</div>";
           const acts = document.createElement("div");
           acts.className = "qr-btn-row";
           const bVer = document.createElement("button");
@@ -5152,7 +5251,7 @@ streamlit run ui/app.py</code></pre>
               const nextRev = nr === rec.revision ? nr + "-R2" : nr;
               wbState.activeRevs[rec.equipment_id] = nextRev;
               if (wbActiveEqSelect && wbActiveEqSelect.value === rec.equipment_id) wbActiveRevInput.value = nextRev;
-              const newer = wbMintRecord({ type: rec.tag_type, eq: rec.equipment_id, rev: nextRev, name: rec.payload.name, lp: rec.payload.lp, hz: rec.payload.hz, loc: rec.payload.loc, sn: rec.payload.sn, doc: rec.payload.doc, pg: rec.payload.pg });
+              const newer = wbMintRecord({ type: rec.tag_type, eq: rec.equipment_id, rev: nextRev, name: rec.payload.name, lp: rec.payload.lp, hz: rec.payload.hz, loc: rec.payload.loc, sn: rec.payload.sn, doc: rec.payload.doc, pg: rec.payload.pg, sha: rec.payload.sha });
               rec.status = "superseded"; rec.superseded_by = newer.tag_id;
               wbAppendAudit("qr_superseded", rec.tag_id + " → " + newer.tag_id);
               wbRenderRegistry(); wbRenderAudit();
@@ -5197,10 +5296,15 @@ streamlit run ui/app.py</code></pre>
           head.textContent = chk.reason;
         }
         tbody.innerHTML = "";
-        wbState.audit.slice().reverse().slice(0, 20).forEach(function (r) {
+        const rowsToShow = wbState.audit.slice().reverse().slice(0, 20);
+        if (!chk.ok && !rowsToShow.some(function (x) { return x.seq === chk.brokenAt; })) {
+          const brokenRow = wbState.audit.find(function (x) { return x.seq === chk.brokenAt; });
+          if (brokenRow) rowsToShow.push(brokenRow);
+        }
+        rowsToShow.forEach(function (r) {
           const tr = document.createElement("tr");
           if (!chk.ok && r.seq === chk.brokenAt) tr.className = "is-broken";
-          tr.innerHTML = "<td>" + r.seq + "</td><td>" + r.event + "</td><td>" + r.detail + "</td><td>" + r.prev_hash.slice(0, 12) + "…</td><td>" + r.hash.slice(0, 16) + "…</td>";
+          tr.innerHTML = "<td>" + escHtml(r.seq) + "</td><td>" + escHtml(r.event) + "</td><td>" + escHtml(r.detail) + "</td><td>" + escHtml(r.prev_hash.slice(0, 12)) + "…</td><td>" + escHtml(r.hash.slice(0, 16)) + "…</td>";
           tbody.appendChild(tr);
         });
       }
@@ -5234,6 +5338,9 @@ streamlit run ui/app.py</code></pre>
       function renderWbDynamic() {
         wbRenderRegistry();
         wbRenderAudit();
+        if (wbState.lastVerdict && wbVerdictSub) {
+          wbVerdictSub.textContent = currentLang === "tr" ? wbState.lastVerdict.msgTr : wbState.lastVerdict.msgEn;
+        }
       }
 
       /* Başlangıç Örnek İmzalı Etiketlerini Üret */
