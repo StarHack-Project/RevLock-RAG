@@ -22,14 +22,14 @@ PAR = int(os.getenv("TR_PARALLEL", "4"))  # lines translated and checked at the 
 
 class Live:
     """Verified Turkish lines of a running answer, in source order, for a client that wants to show them as they arrive.
-    Only a line that passed every check gets in; a line that needs a retry holds back the lines after it until it is settled."""
+    Only a line that passed every check is shown; a line still being retried holds back the ones after it for a moment, a line given up on does not."""
     def __init__(self):
         self.lines, self.sizes = {}, {}
 
     def sink(self, n):
         call = len(self.sizes)
         self.sizes[call] = n
-        return lambda i, text: self.lines.__setitem__((call, i), text)
+        return lambda i, text: self.lines.__setitem__((call, i), text)  # text None: the line was given up on
 
     def ordered(self):
         out = []
@@ -37,7 +37,8 @@ class Live:
             for i in range(self.sizes[call]):
                 if (call, i) not in self.lines:
                     return out
-                out.append(self.lines[(call, i)])
+                if self.lines[(call, i)]:
+                    out.append(self.lines[(call, i)])
         return out
 
 
@@ -278,40 +279,37 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
 
     idx, dead = list(range(len(units))), threading.Event()
 
-    def first(i):
-        """One line: translate, check, back-translate. Lines run side by side, and a verified line is handed on at once."""
+    def settle(i):
+        """One line from start to finish: translate, check, back-translate, and on a refusal ask again (alone, told why; then the second
+        translator). Lines run side by side, and a line is handed on the moment it is verified (or given up on)."""
         if dead.is_set():  # the model is down: do not wait for it once per line
-            return {}, "model hatası: atlandı", "model"
-        g, e = ask(tr, [src[i]], lang=lang)
+            return None, None, "model hatası: atlandı"
+        got, e = ask(tr, [src[i]], lang=lang)
         if e:
             dead.set()
-        w = judge([i], g)[i]
-        if not w and on_line:
-            on_line(i, unmask(fix_terms(g[1]), masked[i][1]))
-        return g, e, w
+            return None, None, e
+        first_why = reason = judge([i], got)[i]
+        last, text = got.get(1), None if first_why else got[1]
+        if reason:
+            for fn in (tr, tr2):
+                if not fn or dead.is_set():
+                    continue
+                g, _ = ask(fn, [src[i]], hint=hint_en(reason), lang=lang)
+                w = judge([i], {1: g.get(1, "")})[i]
+                if not w:
+                    text, reason = g[1], None
+                    break
+                reason, last = w, g.get(1) or last
+        if on_line:
+            on_line(i, unmask(fix_terms(text), masked[i][1]) if text else None)  # None: given up, the lines after it do not wait
+        return text, ({"line": units[i], "got": last, "why": reason, "first_try": first_why} if reason else None), None
 
     with ThreadPoolExecutor(max(1, min(PAR, len(idx)))) as ex:
-        first_try = list(ex.map(first, idx))
-    got = {i + 1: r[0].get(1, "") for i, r in enumerate(first_try)}
-    err = next((r[1] for r in first_try if r[1]), None)
-    why = {i: r[2] for i, r in enumerate(first_try)}
-    out = [None if why[i] else got[i + 1] for i in idx]
-    if err:  # the model is down or timed out: do not wait for it once per line
+        done = list(ex.map(settle, idx))
+    out, fails = [d[0] for d in done], [d[1] for d in done if d[1]]
+    err = next((d[2] for d in done if d[2]), None)
+    if err:  # the model is down or timed out
         return out, [{"line": "(tüm istek)", "why": err}]
-    fails = []
-    for i in [i for i in idx if why[i]]:  # again, alone, told what was wrong; then once more with the second translator
-        reason, last = why[i], got.get(i + 1)
-        for fn in (tr, tr2):
-            if not fn:
-                continue
-            g, _ = ask(fn, [src[i]], hint=hint_en(reason), lang=lang)
-            w = judge([i], {1: g.get(1, "")})[i]
-            if not w:
-                out[i], reason = g[1], None
-                break
-            reason, last = w, g.get(1) or last
-        if reason:
-            fails.append({"line": units[i], "got": last, "why": reason, "first_try": why[i]})
     return [unmask(fix_terms(t), masked[i][1]) if t else None for i, t in enumerate(out)], fails
 
 

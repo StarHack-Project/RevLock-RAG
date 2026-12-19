@@ -180,7 +180,7 @@ def test_a_bad_line_is_asked_again_with_the_reason(monkeypatch, tmp_path):
     bad = {"Increase the ramp-down time (p1121).": "Yavaşlama süresini azaltın (p1121)."}
     out = ask("F30002", fake(bad, calls=calls, good_on_hint=True), monkeypatch, tmp_path)
     assert "Yavaşlama süresini artırın (p1121)." in out["answer"] and "azaltın" not in out["answer"] and not out["tr_debug"]
-    assert calls[-1][1] and "reversed" in calls[-1][1] and calls[-1][0] == "1. Increase the ramp-down time (p1121)."
+    assert any(c[1] and "reversed" in c[1] and c[0] == "1. Increase the ramp-down time (p1121)." for c in calls)  # lines run side by side: not necessarily the last call
 
 
 def test_a_line_that_stays_bad_falls_back_to_english_and_the_rest_stays_turkish(monkeypatch, tmp_path):
