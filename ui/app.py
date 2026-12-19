@@ -224,7 +224,11 @@ def ask_screen():
     if go:
         rev = chosen_revision()
         SS.last = {"query": q, "revision": rev}
+        SS.pop("res", None)  # the old answer goes at once, so the click visibly does something
+        wait = st.empty()
+        wait.markdown("<span style='opacity:.45'>▌</span>", unsafe_allow_html=True)
         post_ask({"query": q, "equipment_id": equipment(), "revision": rev})
+        wait.empty()
     res = SS.get("res")
     if not res:
         return

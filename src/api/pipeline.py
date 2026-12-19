@@ -52,10 +52,10 @@ def normalize_codes(q):
 
 def following(pool, c):
     """The chunk after c in the same document and revision, or None."""
-    try:
-        n = pool[pool.index(c) + 1]
-    except (ValueError, IndexError):
+    k = next((k for k, x in enumerate(pool) if x is c), None)  # identity, not ==: two equal-looking chunks must not be confused
+    if k is None or k + 1 >= len(pool):
         return None
+    n = pool[k + 1]
     return n if n["source_type"] == "manual" and (n["doc_id"], n["revision"]) == (c["doc_id"], c["revision"]) else None
 
 
@@ -73,9 +73,18 @@ def take_row(lines, start=0):
     return lines[start:j], j == len(lines) or bool(P().footer.match(lines[j]))
 
 
+CAUSE_REMEDY = re.compile(r"\bCause\b[\s\S]*\bRemedy\b")
+
+
+def fault_table(c, pool):
+    """A row on a page with a 'Cause ... Remedy' header is a fault/alarm (cause + remedy steps); any other row describes something
+    (a parameter, a Haas Q command). Judged by the page, not the code letter: the header often sits in another chunk of the page."""
+    return any(x["page"] == c["page"] and x["doc_id"] == c["doc_id"] and CAUSE_REMEDY.search(x["text"]) for x in (pool or [c]))
+
+
 def table_rows(query, hits, pool=()):
     """For alarm/fault/parameter codes in the question: the manual's own table row, verbatim, continued into the next chunk or page when
-    the row runs past the chunk end. None unless EVERY asked code has a row. Row = (code, pages, lines, may_continue)."""
+    the row runs past the chunk end. None unless EVERY asked code has a row. Row = (code, pages, lines, may_continue, is_fault)."""
     codes = list(dict.fromkeys(P().canon(m) for m in P().ids.findall(query)))
     rows = []
     for code in codes:
@@ -84,11 +93,11 @@ def table_rows(query, hits, pool=()):
             i = next((i for i, l in enumerate(lines) if re.match(re.escape(code) + r"\s{2,}\S", l)), None)
             if i is None:
                 continue
-            if code[0] in "pr":  # a parameter is its own line plus its wrapped lines; what follows it explains something else
+            if not fault_table(c, pool):  # a description row is its own line plus its wrapped lines; what follows it explains something else
                 k = i + 1
                 while k < len(lines) and lines[k].lstrip()[:1].islower() and not P().footer.match(lines[k]) and not re.match(P().code, lines[k].lstrip()):
                     k += 1
-                rows.append((code, [c["page"]], lines[i:k], False))
+                rows.append((code, [c["page"]], lines[i:k], False, False))
                 break
             (block, more), pages, cur, hops = take_row(lines, i + 1), {c["page"]}, c, 0
             block = [lines[i]] + block
@@ -102,7 +111,7 @@ def table_rows(query, hits, pool=()):
                     block += more_lines
                     pages.add(nxt["page"])
                 cur, hops = nxt, hops + 1
-            rows.append((code, sorted(pages), block, more))
+            rows.append((code, sorted(pages), block, more, True))
             break
         else:
             return None
@@ -137,9 +146,9 @@ PENDING = object()  # tr_row sentinel: show the manual's own text now, the Turki
 PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"
 
 
-def format_rows(rows, tr_row=None, back_row=None, lang="en"):
+def format_rows(rows, tr_row=None, lang="en"):
     out, debug = [], []
-    for code, pages, lines, at_end in rows:
+    for code, pages, lines, at_end, is_fault in rows:
         body = row_text(lines)
         out.append(f"**{code}** (kılavuz s.{'–'.join(map(str, pages))})")
         if tr_row is PENDING:
@@ -148,16 +157,16 @@ def format_rows(rows, tr_row=None, back_row=None, lang="en"):
             if at_end:
                 out.append("➡️ Satırın devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
             continue
-        if code[0] in "pr":  # a parameter: description lines, not cause/remedy
+        if not is_fault:  # a parameter or command: description lines, not cause/remedy
             first = re.split(r"\s{2,}", lines[0].strip(), maxsplit=1)
             units = units_of("\n".join([first[1] if len(first) > 1 else ""] + lines[1:]), pdf=True)
-            tr, fails = translate_units_of(units, tr_row, back_row, lang, True)
+            tr, fails = translate_units_of(units, tr_row, lang, True)
             debug += fails
             text = render(units, tr) if any(tr) else ""
         else:
             cause, steps = row_units(lines)
             src = ([cause] if cause else []) + [t for _, t in steps]
-            tr, fails = translate_units(src, tr_row, back_row, lang, True) if src else ([], [])
+            tr, fails = translate_units(src, tr_row, lang, True) if src else ([], [])
             debug += fails
             text = ""
             if any(tr):
@@ -216,6 +225,13 @@ def table_row_cov(q, chunk, pool):
     return max(((coverage(q, " ".join(r), pool), re.match(P().code, r[0]).group(0)) for r in rows), default=(0.0, None))
 
 
+def phrase_hits(query, text):
+    """How many adjacent word pairs of the question ('safe run') the text holds as a pair: breaks a coverage tie in favour of the section about it."""
+    w = [x.lower() for x in trans.tok(query) if len(x) > 2]
+    t = " ".join(trans.tok(text.lower()))
+    return sum(f"{a} {b}" in t for a, b in zip(w, w[1:]))
+
+
 def best_chunk(search_q, hits, pool):
     """The manual hit that covers the question best -> (chunk, coverage, code). For an alarm table the unit is one row, and code names it."""
     q = stems(search_q)
@@ -223,10 +239,10 @@ def best_chunk(search_q, hits, pool):
     for i, c in enumerate(hits):
         if c["source_type"] == "manual":
             cov, code = table_row_cov(q, c, pool) if is_table(c) else (coverage(q, c["text"], pool), None)
-            scored.append((cov, -i, c, code))
+            scored.append((cov, phrase_hits(search_q, c["text"]), -i, c, code))
     if not scored:
         return None, 0.0, None
-    cov, _, c, code = max(scored, key=lambda x: x[:2])
+    cov, _, _, c, code = max(scored, key=lambda x: x[:3])
     return c, cov, code
 
 
@@ -276,10 +292,10 @@ def manual_passage(start, pool):
     return units, used, bool(cut)
 
 
-def format_passage(start, pool, tr_row, back_row, lang="en"):
+def format_passage(start, pool, tr_row, lang="en"):
     units, used, cut = manual_passage(start, pool)
     pending = tr_row is PENDING
-    tr, fails = ([None] * len(units), []) if pending else translate_units_of(units, tr_row, back_row, lang, True)
+    tr, fails = ([None] * len(units), []) if pending else translate_units_of(units, tr_row, lang, True)
     pages = sorted({c["page"] for c in used})
     title = next((u for u in units if u["kind"] == "h"), None)
     out = [f"**Kılavuz s.{'–'.join(map(str, pages))}**" + (f" · bölüm {title['pre'].strip()}" if title else "")]
@@ -316,21 +332,21 @@ def audit(record):
 P = profile.now
 
 
-def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, back_row=None, quick=False, audit_it=True, lang="en", prof=None):
+def run(query, equipment_id, retriever, revision=None, loto_confirmed=False, translate=None, user=None, tr_row=None, quick=False, audit_it=True, lang="en", prof=None):
     """prof: the machine's profile (code shapes, page footer, calibrated threshold); None = the first manual's."""
     token = profile.CURRENT.set(prof or profile.DEFAULT)
     try:
-        return _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, back_row, quick, audit_it, lang)
+        return _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang)
     finally:
         profile.CURRENT.reset(token)
 
 
-def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, back_row, quick, audit_it, lang):
+def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, user, tr_row, quick, audit_it, lang):
     """translate: optional callable. Only the SEARCH uses the English text; guardrails keep judging the original question.
     No model writes an answer: the answer is the manual's own table row or passage, rendered in Turkish by tr_row and checked line by line."""
     t0 = time.perf_counter()
     if quick:  # the same run without the slow part: no model translates the answer; the caller starts the complete run afterwards
-        tr_row, back_row = PENDING, None
+        tr_row = PENDING
     query = normalize_codes(query)
     degraded = False
     try:
@@ -355,12 +371,12 @@ def _run(query, equipment_id, retriever, revision, loto_confirmed, translate, us
         if start and cov >= MIN_COVERAGE and code:  # the best chunk is an alarm table: answer with the row that matches the question
             rows = table_rows(code, [start], kept)
         if rows:
-            answer, tr_debug = format_rows(rows, tr_row, back_row, lang)
+            answer, tr_debug = format_rows(rows, tr_row, lang)
             mode = "table_row"
             pages = {p for r in rows for p in r[1]}  # the row's pages, including the page it continues on
             hits = [c for c in hits if c["source_type"] == "manual" and c["page"] in pages] + [c for c in kept if c["page"] in pages and c not in hits]
         elif start and cov >= MIN_COVERAGE:
-            answer, tr_debug, hits = format_passage(start, kept, tr_row, back_row, lang)
+            answer, tr_debug, hits = format_passage(start, kept, tr_row, lang)
             mode = "passage"
         elif notes:
             mode = "note"

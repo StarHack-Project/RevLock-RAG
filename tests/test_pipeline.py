@@ -105,8 +105,8 @@ HEAD = TABLE.split("F30003")[0]  # chunk 1 ends with the F30002 row, as on the r
 TWO = [table_chunk(HEAD, 11), {**table_chunk(NEXT, 12), "error_codes": ["F30003"]}]
 
 
-def ask(q, tr_row, monkeypatch, tmp_path, back_row=None, chunks=TWO):
-    return run(q, monkeypatch, tmp_path, chunks=chunks, tr_row=tr_row, back_row=back_row)
+def ask(q, tr_row, monkeypatch, tmp_path, chunks=TWO):
+    return run(q, monkeypatch, tmp_path, chunks=chunks, tr_row=tr_row)
 
 
 def test_row_continues_into_the_next_chunk(monkeypatch, tmp_path):
@@ -145,42 +145,21 @@ TR = {"DC-link voltage overvoltage": "DC-link aşırı gerilimi",
       "Activate the DC-link voltage controller (p1240, p1280).": "DC-link gerilim denetleyicisini etkinleştirin (p1240, p1280)."}
 
 
-def fake(over=None, drop_after=None, calls=None, good_on_hint=False, table=TR):
+def fake(over=None, table=TR):
     """Behaves like the model: numbered lines in, numbered Turkish lines out."""
-    def f(text, hint=None, lang="en"):
-        if calls is not None:
-            calls.append((text, hint))
+    def f(text, lang="en"):
         out = []
         for l in text.split("\n"):
             n, en = re.match(r"(\d+)\.\s*(.*)", l).groups()
-            if drop_after is None or int(n) <= drop_after:
-                bad = over and en in over and not (good_on_hint and hint)
-                out.append(f"{n}. {over[en] if bad else table.get(en, en)}")
+            out.append(f"{n}. {over[en] if over and en in over else table.get(en, en)}")
         return "\n".join(out)
     return f
 
 
-def back(over=None):
-    """The model translating Turkish back to English: here the inverse of TR."""
-    inv = {v: k for k, v in TR.items()}
-
-    def f(text):
-        return "\n".join(f"{n}. {(over or {}).get(t, inv.get(t, t))}" for n, t in (re.match(r"(\d+)\.\s*(.*)", l).groups() for l in text.split("\n")))
-    return f
-
-
 def test_every_line_is_translated_and_checked(monkeypatch, tmp_path):
-    out = ask("F30002 ne demek?", fake(), monkeypatch, tmp_path, back_row=back())
+    out = ask("F30002 ne demek?", fake(), monkeypatch, tmp_path)
     assert "Yavaşlama süresini artırın (p1121)." in out["answer"] and "çevrilemedi" not in out["answer"] and not out["tr_debug"]
     assert "```" in out["answer"] and "Increase the ramp-down time (p1121)." in out["answer"]  # the verbatim English row stays underneath
-
-
-def test_a_bad_line_is_asked_again_with_the_reason(monkeypatch, tmp_path):
-    calls = []
-    bad = {"Increase the ramp-down time (p1121).": "Yavaşlama süresini azaltın (p1121)."}
-    out = ask("F30002", fake(bad, calls=calls, good_on_hint=True), monkeypatch, tmp_path)
-    assert "Yavaşlama süresini artırın (p1121)." in out["answer"] and "azaltın" not in out["answer"] and not out["tr_debug"]
-    assert any(c[1] and "reversed" in c[1] and c[0] == "1. Increase the ramp-down time (p1121)." for c in calls)  # lines run side by side: not necessarily the last call
 
 
 def test_a_line_that_stays_bad_falls_back_to_english_and_the_rest_stays_turkish(monkeypatch, tmp_path):
@@ -191,24 +170,15 @@ def test_a_line_that_stays_bad_falls_back_to_english_and_the_rest_stays_turkish(
     assert "p1122" not in wrong["answer"] and "sayı" in wrong["tr_debug"][0]["why"]
 
 
-def test_lines_the_model_drops_are_asked_for_again(monkeypatch, tmp_path):
-    out = ask("F30002", fake(drop_after=2), monkeypatch, tmp_path)["answer"]
-    assert "Activate the DC-link voltage controller (p1240, p1280)." in out and "DC-link gerilim denetleyicisini etkinleştirin" in out and "_(çevrilemedi)_" not in out
-
-
 def test_a_dead_model_never_loses_the_english_and_is_not_asked_once_per_line(monkeypatch, tmp_path):
     n = []
 
-    def boom(t, hint=None, lang="en"):
+    def boom(t, lang="en"):
         n.append(1)
         raise ConnectionError("ollama down")  # what requests raises when nothing listens
+    monkeypatch.setattr(pipeline.trans if hasattr(pipeline, "trans") else __import__("trans"), "PAR", 1)  # side by side, all lines would already be in flight when the first fails
     dead = ask("F30002", boom, monkeypatch, tmp_path)
     assert "hazırlanamadı" in dead["answer"] and "Set the rounding times (p1130, p1136)." in dead["answer"] and dead["tr_debug"] and len(n) == 1
-
-
-def test_the_meaning_check_catches_a_translation_that_drifted(monkeypatch, tmp_path):
-    out = ask("F30002", fake(), monkeypatch, tmp_path, back_row=back({"Yavaşlama süresini artırın (p1121).": "Increase the DC-link voltage (p1121)."}))
-    assert "anlam kayması" in json.dumps(out["tr_debug"], ensure_ascii=False) and "_(çevrilemedi)_ Increase the ramp-down time (p1121)." in out["answer"]
 
 
 def test_wrapped_cause_and_numbered_steps():
@@ -291,8 +261,8 @@ def test_the_manual_language_reaches_the_row_translator():
     ret = retrieval.Retriever([chunk])
     langs = []
 
-    def tr(text, hint=None, lang="en"):
+    def tr(text, lang="en"):
         langs.append(lang)
         return text
-    pipeline.run("F30002", "EQ", ret, loto_confirmed=True, tr_row=tr, back_row=lambda t: t, audit_it=False, lang="de")
+    pipeline.run("F30002", "EQ", ret, loto_confirmed=True, tr_row=tr, audit_it=False, lang="de")
     assert langs and set(langs) == {"de"}

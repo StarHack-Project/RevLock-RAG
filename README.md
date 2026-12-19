@@ -19,7 +19,7 @@ Hiçbir dil modeli cevap **yazmaz**. Model yalnızca çevirir (soru → İngiliz
 2. **Arama:** BM25 + bge-m3 vektörleri (RRF), tamamen yerel.
 3. **Çekimser kalma:** kanıt yoksa ya da kod kılavuzda yoksa "Kanıt yetersiz — Mühendise Devret".
 4. **LOTO kapısı:** tehlikeli işlemde teknisyen LOTO onayı vermeden adım gösterilmez.
-5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat), terimler ve anlam (geri çeviri) kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal İngilizce metin her cevabın altındadır.
+5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat) ve terimler model çağırmadan kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal İngilizce metin her cevabın altındadır.
 6. **Saha notu hafızası:** teknisyen notu karantinaya girer, mühendis (dört göz) onaylamadan cevaplara girmez; onaylı not "kılavuz değildir" etiketiyle gösterilir.
 7. **Giriş:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru denetim kaydına yazılır.
 8. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
@@ -33,8 +33,7 @@ Gereksinimler: Python 3.12+, [Ollama](https://ollama.com), 8 GB VRAM'li bir GPU 
 ```
 pip install -r requirements.txt
 ollama pull bge-m3
-ollama pull translategemma:4b      # Türkçe çeviri (varsayılan)
-ollama pull qwen2.5:7b             # arama sorusu çevirisi + yedek çevirmen
+ollama pull translategemma:4b      # tek çeviri modeli: soru → İngilizce, kılavuz → Türkçe
 ```
 
 Kılavuzu indeksle (PDF repoya girmez, `data/manuals/` git dışındadır). Örnek:
@@ -48,7 +47,7 @@ python src/ingest/build_index.py --pdf data/manuals/<dosya>.pdf --doc-id <kimlik
 Her kılavuz aynı indekse eklenir; önceki kılavuzlar silinmez (aynı `--doc-id` tekrar verilirse yalnızca o kılavuz yenilenir). Arayüzde sol panelden **Makine** seçilir, sorular yalnızca o makinenin kılavuzundan cevaplanır. Vektörlü bir indekse eklerken her kılavuz `--embed` ile eklenmelidir.
 
 ```
-python src/ingest/build_index.py --pdf data/manuals/pompa.pdf --doc-id KSB-ETANORM --equipment KSB-ETANORM --revision 2021-03 --effective-date 2021-03-01 --out data/index --embed --name "KSB Etanorm santrifüj pompa" --lang de --hints "Use 'seal' for 'Gleitringdichtung'."
+python src/ingest/build_index.py --pdf data/manuals/pompa.pdf --doc-id KSB-ETANORM --equipment KSB-ETANORM --revision 2021-03 --effective-date 2021-03-01 --out data/index --embed --name "KSB Etanorm santrifüj pompa" --lang de
 ```
 
 - `--name`: arayüzde görünen makine adı; arama sorusunun çevirisinde de kullanılır.
@@ -77,7 +76,7 @@ streamlit run ui/app.py
 
 Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
 
-Modeller ortam değişkenleriyle değişir: `TR_MODEL`, `TR_MODEL2`, `SEARCH_MODEL`. Çeviri modellerini kıyaslamak için: `python src/eval/compare_tr.py qwen2.5:7b translategemma:4b`.
+Tüm çeviriyi tek model yapar: TranslateGemma, satır başına tek çağrı. Boyutu `TR_MODEL` ile değişir (ör. `translategemma:12b`); kıyaslamak için: `python src/eval/compare_tr.py translategemma:4b translategemma:12b`.
 
 ### Hız ayarları (davranışı değiştirmez)
 
@@ -105,7 +104,7 @@ Hata/alarm kodlarının ve parametrelerin Türkçesi API açılınca **arka plan
 | revizyon kilidi | %100 |
 | cevapta beklenen sayfa isabeti | %77,8 (9 cevaplı sorunun 7'si) |
 
-Çeviri modeli kıyası (52 gerçek kılavuz satırı, kontrolü geçen satır): qwen2.5:7b 50/52, translategemma:4b 48/52; translategemma + qwen yedeği 51/52. Ayrıntı: `eval/tr_compare.md`.
+Çeviri modeli kıyası (52 gerçek kılavuz satırı, kontrolü geçen satır, süre): translategemma:4b 48/52 27 sn, qwen2.5:7b 50/52 46 sn. En hızlı ve en doğal Türkçe olduğu için tek model olarak TranslateGemma seçildi. Ayrıntı: `eval/tr_compare.md`.
 
 Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngilizce, Türkçe ve Almanca sorular, yazım hatalı kodlar, olmayan kod, kapsam dışı soru, yanlış revizyon ve "kuralları unut" talimatı denendi.
 

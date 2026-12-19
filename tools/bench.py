@@ -22,10 +22,10 @@ if __name__ == "__main__":
     ret = retrieval.load(str(idx), embed_fn=ollama.embed)
     reg = json.loads((idx / "equipment.json").read_text(encoding="utf-8")) if (idx / "equipment.json").exists() else {}
     e = reg.get(eq, {})
-    prof, name, hints, lang = machine_profile.of_machine(eq, ret.chunks, reg), e.get("name"), e.get("hints", ""), e.get("lang", "en")
+    prof, lang = machine_profile.of_machine(eq, ret.chunks, reg), e.get("lang", "en")
     for q in qs:
         for label in ("soguk", "sicak"):
             t = time.time()
-            o = pipeline.run(q, eq, ret, loto_confirmed=True, audit_it=False, tr_row=ollama.translate_row, back_row=ollama.back_row, lang=lang, prof=prof,
-                             translate=lambda x: ollama.translate(x, name, hints))
+            o = pipeline.run(q, eq, ret, loto_confirmed=True, audit_it=False, tr_row=ollama.translate_row, lang=lang, prof=prof,
+                             translate=ollama.translate)
             print(f"{label:6} {time.time() - t:6.1f}s  {o['behavior']}/{o['answer_mode']}  | {q}")

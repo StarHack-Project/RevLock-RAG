@@ -73,9 +73,9 @@ def test_threshold_is_calibrated_against_off_topic_questions():
 def test_warm_up_covers_questions_codes_and_sections_of_any_machine(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "AUDIT", tmp_path / "audit.jsonl")
     ret, prof, seen = retrieval.Retriever(CNC + DRIVE), mp.derive(CNC), []
-    tr = lambda text, hint=None, lang="en": seen.append(text) or text
+    tr = lambda text, lang="en": seen.append(text) or text
     assert warm.codes_of(ret, "CNC", prof=prof)[:2] == ["Q101", "Q102"]
     assert [c["page"] for c in warm.passage_starts(ret, "CNC", prof)] == [7]
-    warm.warm_all(ret, "CNC", tr, lambda t: t, idle=0.0, log=lambda *_: None, prof=prof, questions=["spindle warm-up?"])
+    warm.warm_all(ret, "CNC", tr, idle=0.0, log=lambda *_: None, prof=prof, questions=["spindle warm-up?"])
     assert warm.progress["done"] == warm.progress["total"] == 1 + 6 + 1
     assert any("warm-up program" in t for t in seen)

@@ -11,7 +11,7 @@ Tamamen yerel (air-gapped) çalışan endüstriyel bakım asistanı. Çalışma 
 3. **Arama** (`api/retrieval.py`): tam kod eşleşmesi + BM25 + vektör, RRF ile birleşir. Soru, yalnızca arama için İngilizceye çevrilir (`ollama.translate`); Ollama yanıt vermezse soru olduğu gibi aranır ve cevapta `degraded: true` döner.
 4. **Çekimser kalma** (`guardrails/abstention.py`): kod kanıtta yoksa ya da skor eşik altındaysa "Kanıt yetersiz — Mühendise Devret".
 5. **LOTO kapısı** (`guardrails/loto_gate.py`): riskli fiil (tr/en/de) ya da kaynak uyarısı varsa teknisyen onayı olmadan adım gösterilmez.
-6. **Cevap** (`api/pipeline.py`, `api/trans.py`): kod sorulduysa kılavuzun kendi tablo satırı, sorulmadıysa soruyu en iyi kapsayan bölüm. Satırlar Türkçeye çevrilir ve **tek tek** kaynakla denetlenir (kod/sayı, ekran yazısı, yön, terim, geri çeviri); geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal metin ve kanıt sayfası her zaman gösterilir.
+6. **Cevap** (`api/pipeline.py`, `api/trans.py`): kod sorulduysa kılavuzun kendi tablo satırı, sorulmadıysa soruyu en iyi kapsayan bölüm. Satırlar Türkçeye çevrilir ve **tek tek** kaynakla denetlenir (kod/sayı, ekran yazısı, yön, terim; model çağırmadan); tek model (TranslateGemma), satır başına tek çağrı; geçemeyen satır İngilizce kalır ve işaretlenir. Orijinal metin ve kanıt sayfası her zaman gösterilir.
 7. **Saha notu karantinası** (`quarantine/store.py`): not `pending_review` → mühendis onayı (dört göz) → `approved_field_note` olarak aranır, "kılavuz değildir" etiketiyle gösterilir. Dosya yazımları kilitli ve atomiktir.
 8. **Giriş ve denetim** (`auth/users.py`, `logs/audit.jsonl`): scrypt parola, teknisyen/mühendis rolleri, 5 hatalı denemede 5 dk kilit; her soru, giriş ve not işlemi denetim kaydına yazılır.
 

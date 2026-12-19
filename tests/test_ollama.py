@@ -54,7 +54,7 @@ def test_failed_calls_are_not_cached(monkeypatch, tmp_path):
 def test_gemma_lines_keep_their_order_when_translated_in_parallel(monkeypatch, tmp_path):
     fresh(monkeypatch, tmp_path)
     monkeypatch.setattr(ollama, "gemma_translate", lambda body, *a, **k: body.upper())
-    assert ollama.translate_row("1. a\n2. b\n3. c", model="translategemma:4b") == "1. A\n2. B\n3. C"
+    assert ollama.translate_row("1. a\n2. b\n3. c") == "1. A\n2. B\n3. C"
 
 
 def test_tokens_stream_to_the_caller_and_a_cached_answer_arrives_whole(monkeypatch, tmp_path):

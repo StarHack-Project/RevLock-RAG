@@ -25,15 +25,16 @@ import warm
 
 INDEX = Path(os.getenv("INDEX_DIR", "data/index"))
 base = retrieval.load(INDEX, embed_fn=ollama.embed)
-# data/index/equipment.json (written by build_index.py): {equipment_id: {"name", "lang", "hints", "examples"}}. A machine without an entry still works.
+# data/index/equipment.json (written by build_index.py): {equipment_id: {"name", "lang", "examples"}}. A machine without an entry still works.
 EQUIP = json.loads((INDEX / "equipment.json").read_text(encoding="utf-8")) if (INDEX / "equipment.json").exists() else {}
 
 
-def machine(equipment_id):
-    """(name, hints, manual language) of a machine for the question translator and the answer translator."""
-    e = EQUIP.get(equipment_id, {})
-    legacy = equipment_id == "SINAMICS-G120C" and "name" not in e  # the project's first manual keeps its tuned wording
-    return (None if legacy else e.get("name", equipment_id)), e.get("hints", ""), e.get("lang", "en")
+def manual_lang(equipment_id):
+    """The language a machine's manual is written in: the answer translator's source language."""
+    return EQUIP.get(equipment_id, {}).get("lang", "en")
+
+
+
 PROFILES = {e: machine_profile.of_machine(e, base.chunks, EQUIP) for e in {c["equipment_id"] for c in base.chunks}}
 _cache = {"mtime": None, "ret": base}
 app = FastAPI(title="RevLock RAG")
@@ -129,7 +130,7 @@ _last_ask = [0.0]
 
 def busy():
     """A question came in lately, or a deferred translation is still running: the cache warm-up waits."""
-    return time.time() - _last_ask[0] < warm.IDLE or any(not j["done"] for j in _jobs.values())
+    return time.time() - _last_ask[0] < warm.IDLE or any(not j["done"] for j in list(_jobs.values()))  # list(): /ask adds and drops jobs from another thread
 
 
 @app.on_event("startup")
@@ -137,10 +138,7 @@ def start_warmup():
     """Fill the translation cache in the background (WARM_CACHE=0 turns it off). Answers are unchanged; repeated codes just come back faster."""
     if os.getenv("WARM_CACHE", "1") != "0" and base.vecs is not None:
         eqs = sorted({c["equipment_id"] for c in base.chunks if c["source_type"] == "manual"})
-        def tr_q(eq):
-            name, hints, _ = machine(eq)
-            return lambda q: ollama.translate(q, name, hints)
-        warm.start(lambda: base, eqs, ollama.translate_row, ollama.back_row, busy, lang_of=lambda eq: machine(eq)[2], prof_of=PROFILES.get, translate_of=tr_q,
+        warm.start(lambda: base, eqs, ollama.translate_row, busy, lang_of=manual_lang, prof_of=PROFILES.get, translate_of=lambda eq: ollama.translate,
                    questions_of=lambda eq: EQUIP.get(eq, {}).get("examples", []))
 
 
@@ -149,9 +147,8 @@ _JOB_TTL = 1800
 
 
 def _run(a, u, **kw):
-    name, hints, lang = machine(a.equipment_id)
-    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, lambda q: ollama.translate(q, name, hints), user=u["username"],
-                        tr_row=ollama.translate_row, back_row=ollama.back_row, lang=lang, prof=PROFILES.get(a.equipment_id), **kw)
+    return pipeline.run(a.query, a.equipment_id, current(), a.revision, a.loto_confirmed, ollama.translate, user=u["username"],
+                        tr_row=ollama.translate_row, lang=manual_lang(a.equipment_id), prof=PROFILES.get(a.equipment_id), **kw)
 
 
 def _finish(job, a, u):
@@ -197,7 +194,7 @@ def translate(t: Text, u=Depends(user)):
     """Any language -> Turkish. Every line is checked against its source; a line that fails stays in the source language, marked."""
     if not t.text.strip() or len(t.text) > 6000:
         raise HTTPException(400, "text must be 1-6000 characters")
-    out = trans.translate_text(t.text, ollama.translate_row, ollama.back_row)
+    out = trans.translate_text(t.text, ollama.translate_row)
     pipeline.audit({"event": "translate", "user": u["username"], "lang": out["lang"], "chars": len(t.text), "failed_lines": len(out["failed"])})
     return out
 

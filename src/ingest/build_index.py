@@ -92,12 +92,12 @@ def existing(out):
     return chunks, (np.load(d / "embeddings.npy") if (d / "embeddings.npy").exists() else None)
 
 
-def register(out, equipment_id, name, lang, hints, prof=None):
+def register(out, equipment_id, name, lang, prof=None):
     """data/index/equipment.json: what the UI shows for a machine and how its questions and answers are translated."""
     f = Path(out) / "equipment.json"
     reg = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     reg[equipment_id] = {**reg.get(equipment_id, {}), "name": name or reg.get(equipment_id, {}).get("name") or equipment_id,
-                         "lang": lang, **({"hints": hints} if hints else {}), **({"profile": prof} if prof else {})}
+                         "lang": lang, **({"profile": prof} if prof else {})}
     f.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -114,7 +114,6 @@ def main(argv=None):
     ap.add_argument("--embed", action="store_true", help="also write embeddings via local Ollama (bge-m3)")
     ap.add_argument("--name", help="machine name shown in the UI, e.g. 'Siemens SINAMICS G120C frequency converter'")
     ap.add_argument("--lang", default="en", help="language of the manual (en, de, fr, ...): the answer is translated from it")
-    ap.add_argument("--hints", help="optional English sentence for the question translator, e.g. 'Use the manual's words: ...'")
     a = ap.parse_args(argv)
     base = {"doc_id": a.doc_id, "equipment_id": a.equipment, "revision": a.revision, "effective_date": a.effective_date,
             "supersedes": a.supersedes, "status": a.status, "source_type": "manual"}
@@ -144,7 +143,7 @@ def main(argv=None):
     prof = machine_profile.derive([[*keep, *chunks][i] for i in mine])
     if vecs is not None:
         prof.min_cosine = machine_profile.calibrate(vecs[mine], lambda t: embed([{"text": t}])[0])
-    register(a.out, a.equipment, a.name, a.lang, a.hints, prof.dump())
+    register(a.out, a.equipment, a.name, a.lang, prof.dump())
     print("profil:", prof.dump())
     print(f"{len(chunks)} chunks, {len({c['page'] for c in chunks})} pages -> {a.out}")
 

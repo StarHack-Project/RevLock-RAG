@@ -1,11 +1,10 @@
-"""Choose the translation model by measurement: the same real manual lines go through every model and each Turkish line
-is checked by trans.py. A model that fails fewer checks and needs fewer retries is the better translator for this manual.
-The checks catch wrong numbers, flipped directions, wrong terms, foreign script and cut sentences; they do not judge style,
-so read eval/tr_compare.md for the model that wins.
+"""Choose the TranslateGemma size by measurement: the same real manual lines go through every model and each Turkish line
+is checked by trans.py. The checks catch wrong numbers, flipped directions, wrong terms, foreign script and cut sentences;
+they do not judge style, so read eval/tr_compare.md before choosing.
 
-  ollama pull aya-expanse:8b ; ollama pull translategemma:4b ; ollama pull gemma3:4b
-  python src/eval/compare_tr.py qwen2.5:7b aya-expanse:8b translategemma:4b gemma3:4b
-Then, before starting the API (PowerShell):  $env:TR_MODEL="aya-expanse:8b" ; $env:TR_MODEL2="translategemma:4b" ; python src/serve.py
+  ollama pull translategemma:12b
+  python src/eval/compare_tr.py translategemma:4b translategemma:12b
+Then, before starting the API (PowerShell):  $env:TR_MODEL="translategemma:12b" ; python src/serve.py
 """
 import json
 import sys
@@ -36,30 +35,23 @@ def main():
     models = sys.argv[1:] or [ollama.TR_MODEL]
     lines = sample(ROOT / "data" / "index")
     report = ["# Çeviri modeli karşılaştırması\n", f"{len(lines)} İngilizce kılavuz satırı + {len(GERMAN)} Almanca satır\n",
-              "| model | geçen satır | tekrar sorulan | süre (s) |", "|---|---|---|---|"]
+              "| model | geçen satır | süre (s) |", "|---|---|---|"]
     detail = []
     for m in models:
-        first, _, second = m.partition("+")  # "qwen2.5:7b+translategemma:4b": the second model gets a line the first failed twice
-        ollama.TR_MODEL, ollama.TR_MODEL2 = first, second or "none"
-        retried = [0]
-
-        def tr(text, hint=None, lang="en"):
-            retried[0] += bool(hint)
-            return ollama.translate_row(text, hint, lang)
-        tr.second = ollama.translate_row2
+        ollama.TR_MODEL = m
         try:
             ollama.translate_row("1. Check the line voltage.")  # load the model before the clock starts
             t0 = time.time()
-            en, fe = trans.translate_units(lines, tr, ollama.back_row, "en", True)
-            de, fd = trans.translate_units(GERMAN, tr, None, "de", False)
+            en, fe = trans.translate_units(lines, ollama.translate_row, "en", True)
+            de, fd = trans.translate_units(GERMAN, ollama.translate_row, "de", False)
             secs = round(time.time() - t0)
         except Exception as e:
-            report.append(f"| {m} | çalışmadı: {type(e).__name__} | | |")
+            report.append(f"| {m} | çalışmadı: {type(e).__name__} | |")
             print(m, "çalışmadı:", e)
             continue
         ok = sum(bool(x) for x in en + de)
-        report.append(f"| {m} | {ok}/{len(lines) + len(GERMAN)} | {retried[0]} | {secs} |")
-        print(f"{m}: {ok}/{len(lines) + len(GERMAN)} satır kontrolden geçti, {retried[0]} satır yeniden soruldu, {secs} s")
+        report.append(f"| {m} | {ok}/{len(lines) + len(GERMAN)} | {secs} |")
+        print(f"{m}: {ok}/{len(lines) + len(GERMAN)} satır kontrolden geçti, {secs} s")
         detail.append(f"\n## {m}\n")
         for src, t in zip(lines + GERMAN, en + de):
             detail.append(f"- {src}\n  - {t or '**(geçemedi, kaynak dilde kalır)**'}")

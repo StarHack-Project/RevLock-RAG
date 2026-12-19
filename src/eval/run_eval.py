@@ -34,7 +34,7 @@ def main(argv=None):
 
     pipeline.AUDIT = ROOT / "logs" / "eval_audit.jsonl"
     ret = retrieval.load(a.index, embed_fn=None if a.bm25_only else ollama.embed)
-    tr_row, back_row = (ollama.translate_row, ollama.back_row) if a.translate_answers and not a.bm25_only else (None, None)
+    tr_row = ollama.translate_row if a.translate_answers and not a.bm25_only else None
     translate = None if a.bm25_only or a.no_translate else ollama.translate
     if a.show:
         g = next(json.loads(l) for l in Path(a.golden).read_text(encoding="utf-8").splitlines() if json.loads(l)["id"] == a.show)
@@ -44,13 +44,13 @@ def main(argv=None):
         print(g["query"], f"\n-> aranan: {sq}\n{kind} top={top:.3f}")
         for c in hits:
             print(f"--- s.{c['page']} loto={c['loto_required']}\n{c['text'][:500]}")
-        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, loto_confirmed=True, tr_row=tr_row, back_row=back_row)
+        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, loto_confirmed=True, tr_row=tr_row)
         print(f"--- cevap ({o['answer_mode']}, {o['reason']}):\n{o['answer']}")
         return
     rows = []
     for line in Path(a.golden).read_text(encoding="utf-8").splitlines():
         g = json.loads(line)
-        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, tr_row=tr_row, back_row=back_row)
+        o = pipeline.run(g["query"], g["equipment_id"], ret, translate=translate, tr_row=tr_row)
         pages = [c["page"] for c in o["citations"]]
         rows.append({"id": g["id"], "expected": g["expected_behavior"], "got": o["behavior"], "ok": o["behavior"] == g["expected_behavior"],
                      "page_hit": (g["expected_page"] in pages) if g.get("expected_page") else None,

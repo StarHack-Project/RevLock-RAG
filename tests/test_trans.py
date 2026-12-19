@@ -34,18 +34,12 @@ def test_a_dotted_capital_i_does_not_break_the_glossary():
     assert trans.check_line("The inverter powers up with factory settings.", "İnvertör fabrika ayarlarıyla açılır.") is None
 
 
-def test_the_meaning_check():
-    assert trans.drift("Increase the ramp-down time (p1121).", "Increase the deceleration time (p1121).") is None
-    assert "anlam kayması" in trans.drift("Increase the ramp-down time (p1121).", "Increase the DC-link voltage (p1121).")
-    assert trans.drift("Go online.", "Whatever") is None  # too short to judge
-
-
 SRC = "Check the line voltage.\n\n1. Switch off the inverter.\n2. Wait 5 min.\nOverview of the manuals (Page 459)"
 DICT = {"Check the line voltage.": "Şebeke gerilimini kontrol edin.", "Switch off the inverter.": "İnvertörü kapatın.", "Wait 5 min.": "5 dk bekleyin.",
         "Overview of the manuals (Page 459)": "Kılavuzlara genel bakış (Sayfa 459)"}
 
 
-def tr(text, hint=None, lang="en"):
+def tr(text, lang="en"):
     return "\n".join(f"{n}. {DICT[b]}" for n, b in (re.match(r"(\d+)\.\s*(.*)", l).groups() for l in text.split("\n")))
 
 
@@ -63,7 +57,7 @@ def test_text_that_is_already_turkish_is_not_sent_to_the_model():
 
 
 def test_a_failed_line_stays_in_its_language_and_is_reported():
-    bad = lambda text, hint=None, lang="en": tr(text).replace("kapatın", "açın")
+    bad = lambda text, lang="en": tr(text).replace("kapatın", "açın")
     out = trans.translate_text(SRC, bad)
     assert "_(çevrilemedi)_ Switch off the inverter." in out["turkish"] and "Şebeke gerilimini kontrol edin." in out["turkish"]
     assert not out["ok"] and out["failed"][0]["line"] == "Switch off the inverter." and "yön" in out["failed"][0]["why"]
@@ -72,7 +66,7 @@ def test_a_failed_line_stays_in_its_language_and_is_reported():
 def test_long_texts_are_translated_one_line_per_call_and_verified_lines_stream_out_in_order():
     calls = []
 
-    def one(text, hint=None, lang="en"):
+    def one(text, lang="en"):
         calls.append(text.count("\n") + 1)
         return "\n".join(f"{n}. Parça {re.search(r'part (\d+)', b).group(1)} için kontrol edin." for n, b in (re.match(r"(\d+)\.\s*(.*)", l).groups() for l in text.split("\n")))
     live = trans.Live()
@@ -85,7 +79,7 @@ def test_long_texts_are_translated_one_line_per_call_and_verified_lines_stream_o
     assert live.ordered() == out  # the same lines, in source order
 
 
-def test_a_line_that_needs_a_retry_holds_back_the_lines_after_it():
+def test_a_line_still_being_translated_holds_back_the_lines_after_it():
     live = trans.Live()
     put = live.sink(3)
     put(0, "bir")
@@ -93,18 +87,6 @@ def test_a_line_that_needs_a_retry_holds_back_the_lines_after_it():
     assert live.ordered() == ["bir"]  # line 1 is not settled yet: nothing after it is shown
     put(1, "iki")
     assert live.ordered() == ["bir", "iki", "üç"]
-
-
-def test_a_line_that_fails_twice_goes_to_the_second_translator():
-    calls = []
-
-    def first(text, hint=None, lang="en"):
-        calls.append("first")
-        return "1. Kapıyı aç."  # wrong every time: the code is missing
-
-    first.second = lambda text, hint=None, lang="en": "1. F01018 hatasını giderin."
-    out, fails = trans.translate_units(["Clear fault F01018."], first, None, "en")
-    assert out == ["F01018 hatasını giderin."] and not fails and calls == ["first", "first"]
 
 
 def test_terms_are_normalised_without_touching_meaning():
@@ -132,7 +114,7 @@ def test_words_are_shown_while_they_are_written_and_turn_solid_when_the_line_is_
     seen = []
     live = trans.Live()
 
-    def tr(text, hint=None, lang="en", partial=None):
+    def tr(text, lang="en", partial=None):
         n, body = re.match(r"(\d+)\.\s*(.*)", text).groups()
         for w in ("Parça", "Parça 1", "Parça 1 için kontrol edin."):
             partial and partial(w)
@@ -146,3 +128,21 @@ def test_words_are_shown_while_they_are_written_and_turn_solid_when_the_line_is_
         trans.LIVE.reset(token)
     assert [i[0][0] for i in seen] == ["draft"] * 3 and seen[0][0][1] == "Parça" and seen[2][0][1] == "Parça 1 için kontrol edin."
     assert live.items() == [["ok", "Parça 1 için kontrol edin."]] and out == ["Parça 1 için kontrol edin."] and not fails
+
+
+def test_lines_done_before_the_model_went_down_keep_their_screen_labels():
+    import requests
+    calls = []
+
+    def tr(text, lang="en"):
+        calls.append(text)
+        if len(calls) > 1:
+            raise requests.ConnectionError()
+        return '1. "OK" düğmesine basın.'.replace('"OK"', "[L1]")
+    old = trans.PAR
+    trans.PAR = 1
+    try:
+        out, fails = trans.translate_units(['Press "OK".', "Switch off the inverter."], tr, keep_quotes=True)
+    finally:
+        trans.PAR = old
+    assert out[0] == '"OK" düğmesine basın.' and fails[0]["line"] == "(tüm istek)"

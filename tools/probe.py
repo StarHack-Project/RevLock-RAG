@@ -50,14 +50,14 @@ Q = [  # (question, revision, what a technician would expect)
 def main():
     pipeline.AUDIT = ROOT / "logs" / "probe_audit.jsonl"
     ret = retrieval.load(str(ROOT / "data" / "index"), embed_fn=ollama.embed)
-    out, summary = ["# Probe results\n", f"model: {ollama.TR_MODEL} (second: {ollama.TR_MODEL2})\n"], []
+    out, summary = ["# Probe results\n", f"model: {ollama.TR_MODEL}\n"], []
     only = {int(x) for x in sys.argv[1:]}
     for i, (q, rev, expect) in enumerate(Q, 1):
         if only and i not in only:
             continue
         t0 = time.time()
         try:
-            o = pipeline.run(q, EQ, ret, rev, False, ollama.translate, user="probe", tr_row=ollama.translate_row, back_row=ollama.back_row)
+            o = pipeline.run(q, EQ, ret, rev, False, ollama.translate, user="probe", tr_row=ollama.translate_row)
         except Exception:
             out.append(f"\n## {i}. {q}\nEXCEPTION\n```\n{traceback.format_exc()}\n```")
             summary.append(f"{i:2} EXCEPTION  {q}")

@@ -1,13 +1,13 @@
 """Translation into Turkish that never shows a line it could not check.
 
-The model only translates. Every line is checked on its own against its source: codes and numbers, quoted screen labels,
-direction words, glossary terms, script, truncation, repetition, language. When a back-translation function is given, the
-meaning is checked too. A line that fails is asked again, alone, with the reason; if it fails twice the source line is shown
-instead of a doubtful Turkish one. Nothing here decides anything about safety: that stays in the deterministic guardrails.
+One model, one call per line. Every line is checked on its own against its source, without the model: codes and numbers,
+quoted screen labels, direction words, glossary terms, script, truncation, repetition, language. A line that fails a check is
+shown in its source language instead of a doubtful Turkish one. Nothing here decides anything about safety: that stays in the deterministic guardrails.
 """
 import contextvars
 import os
 import re
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,7 +22,7 @@ PAR = int(os.getenv("TR_PARALLEL", "4"))  # lines translated and checked at the 
 
 class Live:
     """Verified Turkish lines of a running answer, in source order, for a client that wants to show them as they arrive.
-    Only a line that passed every check is shown; a line still being retried holds back the ones after it for a moment, a line given up on does not."""
+    Only a line that passed every check is shown; a line still being translated holds back the ones after it for a moment, a line given up on does not."""
     def __init__(self):
         self.lines, self.sizes, self.drafts = {}, {}, {}
 
@@ -62,8 +62,8 @@ class Live:
         return out
 
 
+LOG_LINES = os.getenv("TR_LOG", "1") != "0"
 LIVE = contextvars.ContextVar("live", default=None)  # set by the caller of a pipeline run that wants the lines as they are verified
-BACK_MIN = float(os.getenv("TR_BACK_MIN", "0.3"))  # 0 switches the meaning check off
 # direction words: (english, turkish). A line that has only one side in English may not come back with only the opposite side in Turkish.
 PAIRS = [(re.compile(r"\b(increas|rais|extend)", re.I), re.compile(r"art[ıi]r|yükselt|uzat|çoğalt|yüksel", re.I)),
          (re.compile(r"\b(decreas|reduc|lower|shorten)", re.I), re.compile(r"azalt|düşür|kıs")),
@@ -121,7 +121,7 @@ def lang_of(text):
     return code if top >= 0.1 and top >= 1.3 * second else "other"
 
 
-# words a back-translation uses for the same thing: they must not count as a change of meaning
+# words manuals use for the same thing: they count as one content word
 SYN = {"cancel": "abort", "termin": "abort", "interr": "abort", "stoppe": "abort", "multip": "once", "severa": "once", "times": "once",
        "openin": "power", "start": "power", "switch": "power", "failed": "abort", "fail": "abort"}
 
@@ -194,15 +194,6 @@ def fix_terms(t):
     return re.sub(r"\bInvertör", "İnvertör", t)
 
 
-def drift(src, back):
-    """None when the back-translation still carries the source's content words, else the reason. Headings and short lines (under three content words) are not judged."""
-    a = stems(src)
-    if BACK_MIN <= 0 or len(a) < 3:
-        return None
-    kept = len(a & stems(back)) / len(a)
-    return None if kept >= BACK_MIN else f"anlam kayması: geri çeviride kaynağın içerik sözcüklerinin %{round(100 * kept)}'i var ({back!r})"
-
-
 def parse(raw):
     """'1. text' lines -> {1: text}. A line without a number continues the previous one."""
     got, last = {}, None
@@ -239,97 +230,59 @@ def unmask(text, labels):
     return text
 
 
-def hint_en(why):
-    """The reason a line was refused, in words the translating model understands."""
-    for key, msg in (("ekran yazısı", "A placeholder like [L1] is missing or duplicated. Keep every [L1], [L2] token exactly once, unchanged."),
-                     ("terim", "Use the required Turkish technical term: " + (re.search(r"'([^']+)' bekleniyordu", why) or re.search(r"(x)", "x")).group(1) + "."),
-                     ("kod/sayı", "Keep every code and number exactly as in the source (" + why.split(":", 1)[-1].strip() + ")."),
-                     ("yön", "You reversed an action (increase/decrease or on/off). Translate the verb literally."),
-                     ("parantez", "Keep the same parentheses and brackets as the source and finish the sentence."),
-                     ("yarım", "The translation is cut off. Translate the whole line to its end."),
-                     ("Çince", "Use Turkish letters only."), ("Türkçe dışı", "Use Turkish letters only."),
-                     ("çevrilmemiş", "You left it untranslated. Write it in Turkish."), ("Türkçe değil", "The answer must be Turkish."),
-                     ("anlam", "The meaning changed. Translate literally and completely, word for word where possible."),
-                     ("tekrar", "Do not repeat words."), ("boş", "Answer with the translated line only."), ("uzunluk", "Translate completely, without adding or dropping anything.")):
-        if key in why:
-            return msg
-    return why
-
-
-def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None, on_line=None):
-    """-> (Turkish line or None for each unit, failures). tr(text, hint=None, lang=...) and back(text) take and return numbered lines.
-    tr2: a second translator, asked only for a line that failed twice."""
+def translate_units(units, tr, lang="en", keep_quotes=False, on_line=None):
+    """-> (Turkish line or None for each unit, failures). tr(numbered text, lang=...) returns numbered Turkish lines.
+    One call per line, lines side by side; a line is handed on the moment it is checked."""
     if not units:
         return [], []
     if on_line is None and LIVE.get() is not None:
         on_line = LIVE.get().sink(len(units))
-    tr2 = tr2 or getattr(tr, "second", None)
     masked = [mask(u) if keep_quotes else (u, []) for u in units]
     src = [m[0] for m in masked]
-
-    def ask(fn, batch, **kw):
-        try:
-            raw = fn(numbered(batch), **kw)
-            got = parse(raw)
-            if len(batch) == 1 and 1 not in got and raw.strip() and "\n" not in raw.strip():  # some models do not echo the number of a single line
-                got = {1: re.sub(r"^\s*1[.)]\s*", "", raw.strip())}
-            return got, None
-        except Exception as e:
-            return {}, f"model hatası: {type(e).__name__}"
-
-    def judge(idx, got):
-        """idx: indexes into units; got: {position in batch (1-based): Turkish line}. -> {index: reason or None}"""
-        why = {}
-        for n, i in enumerate(idx, 1):
-            t = got.get(n, "")
-            why[i] = next((f"ekran yazısı [L{k}] kayboldu veya değişti" for k in range(1, len(masked[i][1]) + 1) if t.count(f"[L{k}]") != 1), None) or check_line(src[i], t, lang, False)
-        ok = [i for i in idx if not why[i]]
-        if back and lang == "en" and ok:
-            bk, err = ask(back, [got[idx.index(i) + 1] for i in ok])
-            for n, i in enumerate(ok, 1):
-                if not err and n in bk:
-                    why[i] = drift(src[i], bk[n])
-        return why
-
-    idx, dead = list(range(len(units))), threading.Event()
+    dead = threading.Event()
 
     def settle(i):
-        """One line from start to finish: translate, check, back-translate, and on a refusal ask again (alone, told why; then the second
-        translator). Lines run side by side, and a line is handed on the moment it is verified (or given up on)."""
         if dead.is_set():  # the model is down: do not wait for it once per line
             return None, None, "model hatası: atlandı"
         draft = getattr(on_line, "draft", None) if getattr(tr, "streams", False) else None
-        got, e = ask(tr, [src[i]], lang=lang, **({"partial": lambda t: draft(i, unmask(t, masked[i][1]))} if draft else {}))
+        t0, first = time.time(), []
+
+        def seen(t):
+            if not first:
+                first.append(time.time() - t0)
+            if draft:
+                draft(i, unmask(t, masked[i][1]))
+        try:
+            raw, e = tr(numbered([src[i]]), lang=lang, **({"partial": seen} if draft else {})), None
+        except Exception as ex:
+            raw, e = "", f"model hatası: {type(ex).__name__}"
+        if LOG_LINES:  # the API console shows where the time goes (model queue, first word, whole line)
+            print(f"[çeviri] satır {i + 1}/{len(units)}: " + (f"ilk kelime {first[0]:.1f}s, " if first else "") + f"bitti {time.time() - t0:.1f}s"
+                  + (f" HATA {e}" if e else "" if first else " (önbellekten/akışsız)"), flush=True)
         if e:
             if "ConnectionError" in e:  # the service is not there at all: the other lines would only wait for it too
                 dead.set()
                 return None, None, e
             if on_line:
                 on_line(i, None)
-            return None, {"line": units[i], "got": None, "why": e, "first_try": e}, None  # a slow or failed line costs only itself
-        first_why = reason = judge([i], got)[i]
-        last, text = got.get(1), None if first_why else got[1]
-        if reason:
-            for fn in (tr, tr2):
-                if not fn or dead.is_set():
-                    continue
-                g, _ = ask(fn, [src[i]], hint=hint_en(reason), lang=lang)
-                w = judge([i], {1: g.get(1, "")})[i]
-                if not w:
-                    text, reason = g[1], None
-                    break
-                reason, last = w, g.get(1) or last
+            return None, {"line": units[i], "got": None, "why": e}, None  # a slow or failed line costs only itself
+        got = parse(raw)
+        if 1 not in got and raw.strip() and "\n" not in raw.strip():  # some models do not echo the number of a single line
+            got = {1: re.sub(r"^\s*1[.)]\s*", "", raw.strip())}
+        t = got.get(1, "")
+        why = next((f"ekran yazısı [L{k}] kayboldu veya değişti" for k in range(1, len(masked[i][1]) + 1) if t.count(f"[L{k}]") != 1), None) \
+            or check_line(src[i], t, lang, False)
         if on_line:
-            on_line(i, unmask(fix_terms(text), masked[i][1]) if text else None)  # None: given up, the lines after it do not wait
-        return text, ({"line": units[i], "got": last, "why": reason, "first_try": first_why} if reason else None), None
+            on_line(i, None if why else unmask(fix_terms(t), masked[i][1]))  # None: given up, the lines after it do not wait
+        return (None if why else t), ({"line": units[i], "got": t or None, "why": why} if why else None), None
 
-    with ThreadPoolExecutor(max(1, min(PAR, len(idx)))) as ex:
-        done = list(ex.map(settle, idx))
-    out, fails = [d[0] for d in done], [d[1] for d in done if d[1]]
+    with ThreadPoolExecutor(max(1, min(PAR, len(units)))) as ex:
+        done = list(ex.map(settle, range(len(units))))
+    out = [unmask(fix_terms(d[0]), masked[i][1]) if d[0] else None for i, d in enumerate(done)]
     err = next((d[2] for d in done if d[2]), None)
-    if err:  # the model is down or timed out
+    if err:  # the model is down or timed out; lines checked before that still show their screen labels, not [L1]
         return out, [{"line": "(tüm istek)", "why": err}]
-    return [unmask(fix_terms(t), masked[i][1]) if t else None for i, t in enumerate(out)], fails
+    return out, [d[1] for d in done if d[1]]
 
 
 # ---- splitting a text into lines that can be checked one by one ----------------------------------------------------------
@@ -392,22 +345,22 @@ def render(units, tr_lines):
     return "\n".join(out)
 
 
-def translate_units_of(units, tr, back=None, lang="en", keep_quotes=False, tr2=None):
+def translate_units_of(units, tr, lang="en", keep_quotes=False):
     """Translate the units that need the model; signal words and blanks never go to it. -> (Turkish list aligned with units, failures)"""
     need = [i for i, u in enumerate(units) if u["kind"] in ("p", "h")]
-    done, fails = translate_units([units[i]["text"] for i in need], tr, back, lang, keep_quotes, tr2)
+    done, fails = translate_units([units[i]["text"] for i in need], tr, lang, keep_quotes)
     res = [None] * len(units)
     for i, t in zip(need, done):
         res[i] = t
     return res, fails
 
 
-def translate_text(text, tr, back=None, tr2=None):
+def translate_text(text, tr):
     """Any language -> Turkish, line by line with checks. -> {'lang', 'turkish', 'failed', 'ok'}. Text that is already Turkish is returned as it is."""
     lang = lang_of(text)
     if lang == "tr":
         return {"lang": "tr", "turkish": text, "failed": [], "ok": True}
     units = units_of(text)
-    res, fails = translate_units_of(units, tr, back, lang, False, tr2)
+    res, fails = translate_units_of(units, tr, lang, False)
     out = render(units, res)
     return {"lang": lang, "turkish": out, "failed": fails, "ok": not fails and any(res)}
