@@ -20,10 +20,13 @@ Rakamlar (kaynaklarıyla):
 
 - **%27:** kuruluşların %27'si gizlilik ve veri güvenliği nedeniyle üretken yapay zekâyı en azından geçici olarak yasakladı. Yani bulut asistanı bu işletmelerin bir bölümü için seçenek bile değil ([Cisco 2024 Data Privacy Benchmark Study](https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2024/m01/organizations-ban-use-of-generative-ai-over-data-privacy-security-cisco-study.html), 2.600 gizlilik ve güvenlik uzmanı, 12 ülke).
 - **%11 ve 1,4 trilyon USD:** plansız duruş dünyanın en büyük 500 şirketine gelirlerinin %11'ine, yıllık yaklaşık 1,4 trilyon USD'ye mal oluyor; otomotivde duran bir hat saatte 2,3 milyon USD kaybettiriyor ([Siemens, The True Cost of Downtime 2024](https://assets.new.siemens.com/siemens/assets/api/uuid:1b43afb5-2d07-47f7-9eb7-893fe7d0bc59/TCOD-2024_original.pdf)). ABB'nin anketinde plansız duruşun saatlik maliyeti 125.000 USD ([ISM'in aktardığı ABB Value of Reliability 2023](https://www.ismworld.org/supply-management-news-and-reports/news-publications/inside-supply-management-magazine/blog/2024/2024-08/the-monthly-metric-unscheduled-downtime/)).
+- **Yaklaşık %55–68:** üretim şirketlerinin yaklaşık %55–68'i yılda en az bir plansız duruş yaşıyor. Fluke'un 2025 anketinde küresel oran %61, ABD %55, İngiltere %68 ([Fluke](https://www.fluke.com/en-ie/learn/blog/condition-monitoring-and-alignment-software/unplanned-downtime-costs-manufacturers-up-to-852m-weekly), [The Manufacturer](https://www.themanufacturer.com/articles/different-patterns-same-fragility-downtime-in-the-uk-germany-and-the-us/)); ABB'nin 3.200'den fazla bakım yöneticisiyle yaptığı ankette şirketlerin üçte ikisi plansız duruşla ayda en az bir kez karşılaşıyor ([ISM](https://www.ismworld.org/supply-management-news-and-reports/news-publications/inside-supply-management-magazine/blog/2024/2024-08/the-monthly-metric-unscheduled-downtime/)).
+- **Yaklaşık %8–11:** en büyük 500 şirkette plansız duruşun gelire oranı; Siemens'in ölçümünde 2019-20'de %8, 2021-22 ve 2024'te %11 ([Siemens 2022](https://assets.new.siemens.com/siemens/assets/api/uuid:3d606495-dbe0-43e4-80b1-d04e27ada920/dics-b10153-00-7600truecostofdowntime2022-144.pdf)). Bu oran yalnızca büyük şirketler için ölçülmüştür.
+- **Yaklaşık %25 (yaş):** imalat çalışanlarının yaklaşık dörtte biri 55 yaş ve üstünde; şirketlerin %97'si bu çalışanlar ayrılınca kurumsal bilgiyi kaybetmekten endişeli ([Manufacturing Institute](https://nam.org/new-report-dives-into-retaining-the-aging-manufacturing-workforce/), 2017). Kalifiye sanayi çalışanlarının yaklaşık %26'sı emeklilik hakkı kazanmış durumda ([KPMG 2026](https://kpmg.com/kpmg-us/content/dam/kpmg/pdf/2026/manufacturing-talent-shortage-breaking-point.pdf)). Sanayi ekipmanının ortalama yaşı 24 yıl ([MaintainX](https://foodindustryexecutive.com/2025/05/the-cost-of-reactive-maintenance-in-an-aging-industrial-landscape/)).
 - **LOTO:** OSHA'ya göre kilitleme/etiketleme kuralına uyum her yıl yaklaşık 120 ölümü ve 50.000 yaralanmayı önlüyor; ekipman bakımı yapan yaklaşık 3 milyon işçi risk altında (OSHA bilgi notu, [bir üniversitenin yayımladığı kopya](https://ws.engr.illinois.edu/sitemanager/getfile.asp?id=3790); eski OSHA sayfası: [osha.gov](https://www.osha.gov/SLTC/controlhazardousenergy/)). Buna rağmen standart, FY2025'te en çok ceza kesilen 4. standart (2.562 ihlal; [Safety+Health](https://www.safetyandhealthmagazine.com/?p=52496), [OSHA Top 10](https://www.osha.gov/top10)).
 - **Türkiye:** 2024'te 6 milyon 746 bin kişi sanayide çalışıyordu (tarım 4,827 milyon, inşaat 2,162 milyon, hizmet 18,886 milyon; [TÜİK İşgücü İstatistikleri 2024](https://www.alomaliye.com/2025/03/20/isgucu-istatistikleri-2024/)). Bu, 32 milyon 620 bin istihdamın yaklaşık %20,7'si (oran haberlerde TÜİK verisi olarak veriliyor, bölme işlemiyle de aynı çıkıyor).
 
-**"Dünyanın yüzde kaçını etkiliyor?" sorusuna dürüst cevap:** bu sorunun kesin bir küresel yüzdesi yok. Etkilenen kitle "bakım yapan sanayi çalışanları ve kuruluşları"dır; yukarıdaki rakamlar bu kitlenin büyüklüğünü ve riskini gösterir (Türkiye'de çalışanların yaklaşık beşte biri sanayide; kuruluşların %27'sinde bulut yapay zekâ yasak). Küresel sanayi istihdam payını bu sürümde kaynakla doğrulamadık, o yüzden yazmıyoruz.
+**Dünyanın yüzde kaçını etkiliyor? Yaklaşık değerlerle:** üretim şirketlerinin yaklaşık %55–68'i yılda en az bir plansız duruş yaşıyor; en büyük 500 şirkette kayıp gelirin yaklaşık %8–11'i; imalat çalışanlarının yaklaşık %25'i 55 yaş üstü ve bilgisini emeklilikle birlikte götürüyor. Bunlar yukarıdaki anketlerden yuvarlanmış yaklaşık değerlerdir. Türkiye'de çalışanların yaklaşık beşte biri sanayide, kuruluşların %27'sinde bulut yapay zekâ yasak.
 
 ## Çözüm
 
@@ -190,13 +193,13 @@ Ek olarak 30 soruluk elle yazılmış bir sınama (`tools/probe.py`) ile İngili
 
 ## Ekip
 
-Takım (GitHub: StarHack-Project). Roller henüz doldurulmadı:
+Takım StarHack (GitHub: StarHack-Project), Manisa Celal Bayar Üniversitesi, CampusHack 2026.
 
 | Ekip üyesi | Rol |
 |---|---|
-| Hüseyin Erdoğmuş | _(rolünü yaz)_ |
-| _(takım arkadaşı)_ | _(rolünü yaz)_ |
-| _(takım arkadaşı)_ | _(rolünü yaz)_ |
+| Hüseyin Erdoğmuş | Developer |
+| Murat Sait Ayyıldız | Developer |
+| Baki Gökdeniz Parlak | Developer |
 
 ## Hız (davranış değişmeden)
 
