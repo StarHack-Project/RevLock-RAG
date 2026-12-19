@@ -123,17 +123,16 @@ def login_screen():
 
 
 def show_citations(res):
-    cites = res["citations"]
-    st.markdown("**Kaynaklar**")
-    st.markdown("".join(chip(("📘 Kılavuz" if c["source_type"] == "manual" else "🛠️ Saha notu") + f" · s.{c['page']} · rev {c['revision']}",
-                              "info" if c["source_type"] == "manual" else "warn") for c in cites), unsafe_allow_html=True)
-    for c in cites:
-        with st.expander(f"Alıntı: {c['doc_id']} · sayfa {c['page']}"):
-            st.text(c["excerpt"])
-    for i, c in enumerate(c for c in cites if c["source_type"] == "manual"):
+    cites = [c for c in res["citations"] if c["source_type"] == "manual"]
+    notes = [c for c in res["citations"] if c["source_type"] != "manual"]
+    if cites:
+        st.markdown("**Kaynak:** " + " ".join(chip(f"📘 Kılavuz · sayfa {c['page']}", "info") for c in cites), unsafe_allow_html=True)
+    if notes:
+        st.markdown(chip("🛠️ Onaylı saha notu (kılavuz değildir)", "warn"), unsafe_allow_html=True)
+    for i, c in enumerate(cites):
         png = page_png(SS.token, c["doc_id"], c["page"])
         if png:  # base64 inline: Streamlit's media cache showed a broken image for the same bytes
-            with st.expander(f"Kanıt sayfası {c['page']} (kılavuzdan görüntü)", expanded=i == 0):
+            with st.expander(f"Kılavuz sayfası {c['page']}", expanded=i == 0):
                 st.markdown(f'<img style="width:100%;border-radius:8px" src="data:image/png;base64,{base64.b64encode(png).decode()}">', unsafe_allow_html=True)
 
 
@@ -167,16 +166,10 @@ def ask_screen():
     if not res:
         st.info("Bir soru sor ya da yukarıdaki örneklerden birini seç. Cevap her zaman kılavuzun kendi satırı ya da bölümüdür; kanıt yoksa sistem cevap vermez.")
         return
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Revizyon", res["revision"] or "—")
-    c2.metric("Eşleşme skoru", f"{res['top_score']}", help=f"Ölçü: {res['score_kind']}")
-    c3.metric("Süre", f"{res['latency_ms'] / 1000:.1f} sn")
-    c4.metric("Denetim kaydı", res["audit_id"])
     if res.get("degraded"):
-        st.warning("Yerel model (Ollama) yanıt vermedi: yalnızca anahtar kelime araması kullanıldı. Sonuç eksik olabilir; sistem şüphede cevap vermez.")
+        st.warning("Arama şu an sınırlı çalışıyor, sonuç eksik olabilir. Emin değilsen mühendise danış.")
     if res["behavior"] == "abstain":
         banner("bad", "⛔ Kanıt yetersiz — Mühendise Devret", "Kılavuzda bu soruyu güvenle cevaplayacak bir kanıt bulunamadı; sistem tahmin yürütmez.")
-        st.caption(f"Neden: {res['reason']}")
     elif res["behavior"] == "loto_gate":
         where = f"Kılavuz sayfaları: {res['loto_pages']}" if res["loto_pages"] else "Soru, enerjili ekipmanda riskli bir işlem içeriyor (sök/değiştir/dokun)."
         banner("warn", "⚠️ Kilitleme/Etiketleme (LOTO) gerekli", where)
@@ -190,22 +183,17 @@ def ask_screen():
             banner("ok", "✅ LOTO onaylandı", "Cevap aşağıda.")
         with st.container(border=True):
             st.markdown(res["answer"])
-        st.caption({"table_row": "Kılavuzun kendi tablo satırı. ", "passage": "Kılavuzun ilgili bölümü. ", "note": "Onaylı saha notu: kılavuz değildir. "}.get(res.get("answer_mode"), "")
-                   + "Türkçe metni yerel yapay zekâ çevirdi; kod, sayı, ekran yazısı, yön ve terimler kaynakla satır satır otomatik doğrulandı. Orijinal İngilizce metin altta.")
-        if res.get("tr_debug"):
-            with st.expander("Çeviri ayrıntısı: hangi satır neden doğrulanamadı"):
-                st.json(res["tr_debug"])
         show_citations(res)
 
 
 LANGS = {"en": "İngilizce", "de": "Almanca", "fr": "Fransızca", "es": "İspanyolca", "it": "İtalyanca", "ru": "Rusça", "ar": "Arapça", "zh": "Çince",
-         "ja": "Japonca", "ko": "Korece", "tr": "Türkçe (zaten Türkçe: çevrilmedi)", "other": "belirlenemedi (model kendisi algıladı)"}
+         "ja": "Japonca", "ko": "Korece", "tr": "Türkçe (zaten Türkçe)", "other": "belirlenemedi"}
 
 
 def translate_screen():
     st.subheader("Otomatik çeviri: her dilden Türkçeye")
     txt = st.text_area("Metin (dili seçmen gerekmez)", key="trtxt", height=220, max_chars=6000, placeholder="Herhangi bir dilde metni yapıştır…")
-    st.caption(f"{len(txt)} / 6000 karakter · her satır kaynakla karşılaştırılır; doğrulanamayan satır kaynak dilde kalır ve işaretlenir.")
+    st.caption(f"{len(txt)} / 6000 karakter")
     if st.button("🌐 Türkçeye çevir", type="primary", disabled=not txt.strip()):
         with st.spinner("Çevriliyor ve satır satır doğrulanıyor…"):
             r = call("POST", "/translate", json={"text": txt})
@@ -216,12 +204,11 @@ def translate_screen():
             st.error(detail(r, "Çeviri yapılamadı"))
     res = SS.get("trres")
     if res:
-        st.markdown(chip("Algılanan dil: " + LANGS.get(res["lang"], res["lang"]), "info") + chip("Tüm satırlar doğrulandı" if res["ok"] else "Bazı satırlar doğrulanamadı", "ok" if res["ok"] else "warn"), unsafe_allow_html=True)
+        st.markdown(chip("Algılanan dil: " + LANGS.get(res["lang"], res["lang"]), "info"), unsafe_allow_html=True)
         with st.container(border=True):
             st.markdown(res["turkish"])
         if res["failed"]:
-            with st.expander("Doğrulanamayan satırlar (kaynak dilde bırakıldı)"):
-                st.json(res["failed"])
+            st.warning("Bazı satırlar güvenle çevrilemedi, kaynak dilde bırakıldı.")
 
 
 STATUS = {"pending_review": ("Onay bekliyor", "warn"), "approved": ("Onaylandı", "ok"), "rejected": ("Reddedildi", "bad")}
@@ -292,10 +279,6 @@ with st.sidebar:
     st.caption(f"Ekipman: {EQUIPMENT}")
     st.selectbox("Kılavuz revizyonu", [LATEST] + [m["revision"] for m in meta(SS.token)], key="rev_choice",
                  help="Cevap yalnızca seçilen revizyondan verilir. Boş bırakırsan en güncel aktif revizyon kullanılır.")
-    res = SS.get("res")
-    if res:
-        iso = res["network_isolated"]
-        st.markdown(chip("🔌 Ağ izole" if iso else "⚠️ İnternet erişimi var", "ok" if iso else "bad"), unsafe_allow_html=True)
     st.divider()
     if st.button("Çıkış", use_container_width=True):
         call("POST", "/logout")

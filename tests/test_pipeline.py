@@ -203,7 +203,7 @@ def test_a_dead_model_never_loses_the_english_and_is_not_asked_once_per_line(mon
         n.append(1)
         raise RuntimeError("ollama down")
     dead = ask("F30002", boom, monkeypatch, tmp_path)
-    assert "doğrulanamadı" in dead["answer"] and "Set the rounding times (p1130, p1136)." in dead["answer"] and dead["tr_debug"] and len(n) == 1
+    assert "hazırlanamadı" in dead["answer"] and "Set the rounding times (p1130, p1136)." in dead["answer"] and dead["tr_debug"] and len(n) == 1
 
 
 def test_the_meaning_check_catches_a_translation_that_drifted(monkeypatch, tmp_path):

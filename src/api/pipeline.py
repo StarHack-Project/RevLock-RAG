@@ -137,7 +137,7 @@ def row_units(lines):
     return cause, steps
 
 
-VERIFIED = "**Türkçe (kod, sayı, ekran yazısı, yön ve terimler kaynakla satır satır doğrulandı):**"
+VERIFIED = "**Türkçe:**"
 
 
 def format_rows(rows, tr_row=None, back_row=None):
@@ -164,8 +164,8 @@ def format_rows(rows, tr_row=None, back_row=None):
                 lines_tr += ["**Çözüm:**", ""]  # blank lines: Markdown joins single newlines into one paragraph
                 lines_tr += [f"{n + '.' if n else '-'} {show(t, next(it))}" for n, t in steps]
                 text = "\n".join(lines_tr)
-        out.append(f"{VERIFIED}\n\n{text}" if text else "Türkçe çeviri doğrulanamadı, yalnızca kılavuzun kendi satırı gösteriliyor.")
-        out.append(f"**Kılavuzdaki orijinal satır (aynen, İngilizce):**\n\n```\n{body}\n```")
+        out.append(f"{VERIFIED}\n\n{text}" if text else "Türkçe çeviri hazırlanamadı; kılavuzun kendi satırı gösteriliyor.")
+        out.append(f"**Kılavuzdaki orijinal satır (İngilizce):**\n\n```\n{body}\n```")
         if at_end:
             out.append("➡️ Satırın devamı sonraki sayfada olabilir: kanıt sayfasına bak.")
     return "\n\n".join(out), debug
@@ -278,7 +278,7 @@ def format_passage(start, pool, tr_row, back_row):
     pages = sorted({c["page"] for c in used})
     title = next((u for u in units if u["kind"] == "h"), None)
     out = [f"**Kılavuz s.{'–'.join(map(str, pages))}**" + (f" · bölüm {title['pre'].strip()}" if title else "")]
-    out.append(f"{VERIFIED}\n\n{render(units, tr)}" if any(tr) or any(u["kind"] == "sig" for u in units) else "Türkçe çeviri doğrulanamadı, yalnızca kılavuzun kendi metni gösteriliyor.")
+    out.append(f"{VERIFIED}\n\n{render(units, tr)}" if any(tr) or any(u["kind"] == "sig" for u in units) else "Türkçe çeviri hazırlanamadı; kılavuzun kendi metni gösteriliyor.")
     original = "\n".join(u["pre"] + u["text"] if u["kind"] != "blank" else "" for u in units)
     out.append(f"**Kılavuzdaki orijinal metin (İngilizce):**\n\n```\n{original}\n```")
     if cut:
