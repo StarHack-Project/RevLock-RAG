@@ -155,10 +155,13 @@ def _run(a, u, **kw):
 
 
 def _finish(job, a, u):
+    token = trans.LIVE.set(_jobs[job]["live"])  # the verified lines are readable through GET /ask/{job} while the rest is still being translated
     try:
         _jobs[job].update(result=_run(a, u), done=True)
     except Exception as e:  # the answer the user already sees stays valid; only its Turkish is missing
         _jobs[job].update(error=type(e).__name__, done=True)
+    finally:
+        trans.LIVE.reset(token)
 
 
 @app.post("/ask")
@@ -172,7 +175,7 @@ def ask(a: Ask, u=Depends(user)):
         for k in [k for k, j in _jobs.items() if now - j["ts"] > _JOB_TTL]:
             del _jobs[k]
         out["job"] = job = uuid.uuid4().hex
-        _jobs[job] = {"user": u["username"], "ts": now, "done": False}
+        _jobs[job] = {"user": u["username"], "ts": now, "done": False, "live": trans.Live()}
         threading.Thread(target=_finish, args=(job, a, u), daemon=True).start()
     return out
 
@@ -182,7 +185,7 @@ def ask_result(job: str, u=Depends(user)):
     j = _jobs.get(job)
     if not j or j["user"] != u["username"]:
         raise HTTPException(404, "unknown job")
-    return {k: v for k, v in j.items() if k not in ("user", "ts")}
+    return {**{k: v for k, v in j.items() if k not in ("user", "ts", "live")}, "lines": j["live"].ordered()}
 
 
 class Text(BaseModel):

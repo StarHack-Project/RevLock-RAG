@@ -236,6 +236,7 @@ def test_deferred_answer_is_instant_and_the_turkish_follows_in_a_job(api):
             break
         time.sleep(0.05)
     assert j["done"] and j["result"]["translation"] == "done" and "hazırlanıyor" not in j["result"]["answer"]
+    assert isinstance(j["lines"], list) and "live" not in j  # the verified lines so far; the stub model translates nothing here, so it may be empty
     full = c.post("/ask", headers=h, json={**body, "defer": False}).json()
     assert full["answer"] == j["result"]["answer"]  # the complete run gives exactly what the synchronous call gives
     # an abstention is final at once: no job, and it is audited

@@ -122,7 +122,7 @@ def examples():
 
 def switch_machine():
     """Another machine: the old answer and revision belong to the previous one."""
-    for k in ("res", "last", "rev_choice", "q"):
+    for k in ("res", "last", "rev_choice", "q", "live", "typed"):
         SS.pop(k, None)
 
 
@@ -169,11 +169,29 @@ def chosen_revision():
 
 def post_ask(payload):
     r = call("POST", "/ask", json={**payload, "defer": True})  # the manual's own text comes back at once, the Turkish follows
+    SS.live, SS.typed = [], 0
     if r.ok:
         SS.res = body(r)
     else:
         SS.pop("res", None)
         st.error(detail(r, "Soru işlenemedi"))
+
+
+def live_lines():
+    """Turkish lines that passed every check, poured out word by word as they arrive (the rest is still being prepared)."""
+    lines, shown = SS.get("live", []), SS.get("typed", 0)
+    st.caption("⏳ Türkçe hazırlanıyor: doğrulanan satırlar geldikçe aşağıda görünür")
+    if shown:
+        st.markdown("\n\n".join(lines[:shown]))
+    if len(lines) > shown:
+        def words():
+            for line in lines[shown:]:
+                for w in line.split(" "):
+                    yield w + " "
+                    time.sleep(0.025)
+                yield "\n\n"
+        st.write_stream(words())
+        SS.typed = len(lines)
 
 
 def ask_screen():
@@ -209,7 +227,13 @@ def ask_screen():
         if res["loto_required"]:
             banner("ok", "✅ LOTO onaylandı", "Cevap aşağıda.")
         with st.container(border=True):
-            st.markdown(res["answer"])
+            if res.get("translation") == "pending" and PENDING_TEXT in res["answer"]:
+                before, _, after = res["answer"].partition(PENDING_TEXT)
+                st.markdown(before)
+                live_lines()
+                st.markdown(after)
+            else:
+                st.markdown(res["answer"])
         show_citations(res)
 
 
@@ -297,13 +321,14 @@ def review_screen():
 
 
 def poll_pending():
-    """While the Turkish is being prepared: ask for it every 1.5 s and redraw; the page is already usable meanwhile."""
+    """While the Turkish is being prepared: ask for it every 0.4 s and redraw; the page is already usable meanwhile."""
     res = SS.get("res")
     if not res or res.get("translation") != "pending":
         return
-    time.sleep(1.5)
+    time.sleep(0.4)
     r = call("GET", f"/ask/{res['job']}")
     d = body(r)
+    SS.live = d.get("lines", SS.get("live", [])) if r.ok else SS.get("live", [])
     if r.ok and d.get("done") and d.get("result"):
         SS.res = d["result"]
     elif r.status_code == 404 or d.get("error"):

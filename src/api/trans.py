@@ -5,8 +5,11 @@ direction words, glossary terms, script, truncation, repetition, language. When 
 meaning is checked too. A line that fails is asked again, alone, with the reason; if it fails twice the source line is shown
 instead of a doubtful Turkish one. Nothing here decides anything about safety: that stays in the deterministic guardrails.
 """
+import contextvars
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import machine_profile as profile
 
@@ -14,6 +17,31 @@ FACT = re.compile(r"[A-Za-z]{1,3}\d{3,6}|\d+(?:[.,]\d+)?", re.I)  # any code-lik
 FOREIGN = re.compile(r"[\u0370-\u03FF\u0400-\u04FF\u0590-\u06FF\u3000-\u9FFF\uAC00-\uD7AF]")  # Greek, Cyrillic, Hebrew/Arabic, CJK, Hangul
 tok = re.compile(r"\w+").findall
 BATCH = 20
+PAR = int(os.getenv("TR_PARALLEL", "4"))  # lines translated and checked at the same time
+
+
+class Live:
+    """Verified Turkish lines of a running answer, in source order, for a client that wants to show them as they arrive.
+    Only a line that passed every check gets in; a line that needs a retry holds back the lines after it until it is settled."""
+    def __init__(self):
+        self.lines, self.sizes = {}, {}
+
+    def sink(self, n):
+        call = len(self.sizes)
+        self.sizes[call] = n
+        return lambda i, text: self.lines.__setitem__((call, i), text)
+
+    def ordered(self):
+        out = []
+        for call in sorted(self.sizes):
+            for i in range(self.sizes[call]):
+                if (call, i) not in self.lines:
+                    return out
+                out.append(self.lines[(call, i)])
+        return out
+
+
+LIVE = contextvars.ContextVar("live", default=None)  # set by the caller of a pipeline run that wants the lines as they are verified
 BACK_MIN = float(os.getenv("TR_BACK_MIN", "0.3"))  # 0 switches the meaning check off
 # direction words: (english, turkish). A line that has only one side in English may not come back with only the opposite side in Turkish.
 PAIRS = [(re.compile(r"\b(increas|rais|extend)", re.I), re.compile(r"art[ıi]r|yükselt|uzat|çoğalt|yüksel", re.I)),
@@ -207,15 +235,17 @@ def hint_en(why):
     return why
 
 
-def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None):
+def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None, on_line=None):
     """-> (Turkish line or None for each unit, failures). tr(text, hint=None, lang=...) and back(text) take and return numbered lines.
     tr2: a second translator, asked only for a line that failed twice."""
     if not units:
         return [], []
+    if on_line is None and LIVE.get() is not None:
+        on_line = LIVE.get().sink(len(units))
     if len(units) > BATCH:  # long texts go to the model in groups, so that one bad group does not cost the rest
         out, fails = [], []
         for k in range(0, len(units), BATCH):
-            o, f = translate_units(units[k:k + BATCH], tr, back, lang, keep_quotes, tr2)
+            o, f = translate_units(units[k:k + BATCH], tr, back, lang, keep_quotes, tr2, on_line and (lambda j, t, k=k: on_line(k + j, t)))
             out, fails = out + o, fails + f
         return out, fails
     tr2 = tr2 or getattr(tr, "second", None)
@@ -246,9 +276,25 @@ def translate_units(units, tr, back=None, lang="en", keep_quotes=False, tr2=None
                     why[i] = drift(src[i], bk[n])
         return why
 
-    got, err = ask(tr, src, lang=lang)
-    idx = list(range(len(units)))
-    why = judge(idx, got)
+    idx, dead = list(range(len(units))), threading.Event()
+
+    def first(i):
+        """One line: translate, check, back-translate. Lines run side by side, and a verified line is handed on at once."""
+        if dead.is_set():  # the model is down: do not wait for it once per line
+            return {}, "model hatası: atlandı", "model"
+        g, e = ask(tr, [src[i]], lang=lang)
+        if e:
+            dead.set()
+        w = judge([i], g)[i]
+        if not w and on_line:
+            on_line(i, unmask(fix_terms(g[1]), masked[i][1]))
+        return g, e, w
+
+    with ThreadPoolExecutor(max(1, min(PAR, len(idx)))) as ex:
+        first_try = list(ex.map(first, idx))
+    got = {i + 1: r[0].get(1, "") for i, r in enumerate(first_try)}
+    err = next((r[1] for r in first_try if r[1]), None)
+    why = {i: r[2] for i, r in enumerate(first_try)}
     out = [None if why[i] else got[i + 1] for i in idx]
     if err:  # the model is down or timed out: do not wait for it once per line
         return out, [{"line": "(tüm istek)", "why": err}]

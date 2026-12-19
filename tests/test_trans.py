@@ -69,14 +69,30 @@ def test_a_failed_line_stays_in_its_language_and_is_reported():
     assert not out["ok"] and out["failed"][0]["line"] == "Switch off the inverter." and "yön" in out["failed"][0]["why"]
 
 
-def test_long_texts_go_to_the_model_in_groups():
+def test_long_texts_are_translated_one_line_per_call_and_verified_lines_stream_out_in_order():
     calls = []
 
-    def count(text, hint=None, lang="en"):
+    def one(text, hint=None, lang="en"):
         calls.append(text.count("\n") + 1)
         return "\n".join(f"{n}. Parça {re.search(r'part (\d+)', b).group(1)} için kontrol edin." for n, b in (re.match(r"(\d+)\.\s*(.*)", l).groups() for l in text.split("\n")))
-    out, fails = trans.translate_units([f"Check part {i} for wear." for i in range(45)], count)
-    assert calls == [20, 20, 5] and len(out) == 45 and all(out) and not fails
+    live = trans.Live()
+    token = trans.LIVE.set(live)
+    try:
+        out, fails = trans.translate_units([f"Check part {i} for wear." for i in range(45)], one)
+    finally:
+        trans.LIVE.reset(token)
+    assert set(calls) == {1} and len(calls) == 45 and len(out) == 45 and all(out) and not fails
+    assert live.ordered() == out  # the same lines, in source order
+
+
+def test_a_line_that_needs_a_retry_holds_back_the_lines_after_it():
+    live = trans.Live()
+    put = live.sink(3)
+    put(0, "bir")
+    put(2, "üç")
+    assert live.ordered() == ["bir"]  # line 1 is not settled yet: nothing after it is shown
+    put(1, "iki")
+    assert live.ordered() == ["bir", "iki", "üç"]
 
 
 def test_a_line_that_fails_twice_goes_to_the_second_translator():
