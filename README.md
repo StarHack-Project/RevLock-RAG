@@ -38,7 +38,7 @@ Hiçbir dil modeli cevap **yazmaz**. Model yalnızca çevirir (soru → İngiliz
 4. **LOTO kapısı:** tehlikeli işlemde teknisyen LOTO onayı vermeden adım gösterilmez. Onay tarayıcıda "onaylandı" bayrağı değil, **sunucunun** verdiği, kullanıcıya, makineye ve soruya bağlı, 10 dakikalık biletle açılır (`POST /loto/confirm`); onay kimin tarafından ne zaman verildiği denetim kaydına yazılır.
 5. **Satır satır doğrulanan Türkçe:** her çevrilen satırda kod, sayı, ekran yazısı, yön (artır/azalt, aç/kapat) ve terimler model çağırmadan kontrol edilir; geçemeyen satır İngilizce kalır ve işaretlenir. Kısa başlık/menü satırları ("Setting Description Page" gibi) küçük modelin kelime düşürmesine bırakılmaz, kılavuzdaki gibi gösterilir. Orijinal İngilizce metin her cevabın altındadır.
 6. **Saha notu hafızası:** teknisyen notu karantinaya girer, mühendis (dört göz) onaylamadan cevaplara girmez; onaylı not "kılavuz değildir" etiketiyle gösterilir.
-7. **Parça modeli kaydı:** makine numarasına, "hangi vida/fan/kapak" bilgisiyle birlikte parça modeli ya da yapım yılı kaydedilir. Teknisyen kaydı mühendis onayıyla geçerli olur. Parça sorusunda kayıt, kılavuz sayfasındaki parça numarasıyla karşılaştırılır; uyuşmazlıkta cevap değişmez ama uyarı çıkar. Aynı makinenin birden fazla kılavuz baskısı varsa kayıtlı parça hangi baskıyla eşleşiyorsa cevap o baskıdan verilir. Seçili makinenin standarttan farklı parçaları soru ekranının başında görünür.
+7. **Parça modeli kaydı:** makine numarasına, "hangi vida/fan/kapak" bilgisiyle birlikte parça modeli ya da yapım yılı kaydedilir. Teknisyen makine numarasını sol panelde kendisi yazar; numara parça kaydındakiyle aynıysa kayıt eşleşir. Teknisyen kaydı mühendis onayıyla geçerli olur. Parça sorusunda kayıt, kılavuz sayfasındaki parça numarasıyla karşılaştırılır; uyuşmazlıkta cevap değişmez ama uyarı çıkar. Aynı makinenin birden fazla kılavuz baskısı varsa kayıtlı parça hangi baskıyla eşleşiyorsa cevap o baskıdan verilir. Seçili makinenin standarttan farklı parçaları soru ekranının başında görünür.
 8. **Giriş ve denetim:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru, onay ve kayıt işlemi **hash zincirli** denetim kaydına yazılır (`python tools/verify_audit.py` değişiklik olursa satırı söyler).
 9. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
 
@@ -99,7 +99,7 @@ python src/auth/users.py add tech1 technician
 python src/auth/users.py add eng1 engineer
 ```
 
-Testler (Ollama ve indeks gerekmez): `python -m pytest` (113 test)
+Testler (Ollama ve indeks gerekmez): `python -m pytest` (118 test)
 
 Çalıştır (iki ayrı terminal):
 
@@ -209,8 +209,4 @@ Takım StarHack (GitHub: StarHack-Project), Manisa Celal Bayar Üniversitesi, Ca
 
 ## Parça modeli kontrolü (teknik not)
 
-A question about a part (screw, cover, fan, fuse, cable ...) is answered from the manual as before. If a machine number is chosen in the
-sidebar, the part model registered for it ("Parça kaydı" tab) is compared with the part/order numbers the evidence page names, and a notice is
-shown beside the answer: match, mismatch, not registered, or not comparable. The answer itself never changes. A technician's entry becomes valid
-when an engineer approves it (an engineer's own entry is valid at once); every entry and review is written to the audit log.
-`data/quarantine/units.json` holds the records (`UNITS_FILE` overrides). Code: `src/api/parts.py`, `src/quarantine/units.py`.
+Parça sorusu (vida, kapak, fan, sigorta, kablo…) eskisi gibi kılavuzdan cevaplanır. Sol panelde makine numarası yazılırsa, o numara için kaydedilen parça modeli ("Parça kaydı" sekmesi) kanıt sayfasındaki parça/sipariş numaralarıyla karşılaştırılır ve cevabın yanında bir uyarı çıkar: uyuşuyor, uyuşmuyor, kayıt yok ya da karşılaştırılamıyor. Cevabın kendisi değişmez. Teknisyenin kaydı mühendis onayıyla geçerli olur (mühendisin kendi kaydı hemen geçerlidir); her kayıt ve inceleme denetim kaydına yazılır. Kayıtlar `data/quarantine/units.json` içindedir (`UNITS_FILE` ile değişir). Kod: `src/api/parts.py`, `src/quarantine/units.py`.
