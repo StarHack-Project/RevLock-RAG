@@ -110,6 +110,17 @@ streamlit run ui/app.py
 
 Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Kod tarafında bunun testi var (`tests/test_offline.py`: kaynakta 127.0.0.1 dışı adres yok, arayüz telemetrisi kapalı); çalışma anında `GET /health` içindeki `network_isolated` ağın gerçekten kapalı olduğunu gösterir. Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
 
+### Tanıtım sitesi
+
+Projeyi tanıtan tek sayfalık web sitesi `landing-page` dalındadır. Görmek için:
+
+```
+git switch landing-page
+git pull
+```
+
+ardından klasördeki `index.html` dosyasını tarayıcıda aç. Uygulamaya dönmek için `git switch main`.
+
 Tüm çeviriyi tek model yapar: TranslateGemma, satır başına tek çağrı. Boyutu `TR_MODEL` ile değişir (ör. `translategemma:12b`); kıyaslamak için: `python src/eval/compare_tr.py translategemma:4b translategemma:12b`.
 
 ### Hız ayarları (davranışı değiştirmez)
