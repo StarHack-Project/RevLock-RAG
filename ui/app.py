@@ -17,7 +17,6 @@ API = os.getenv("API_URL", ("https" if CERT.exists() else "http") + "://127.0.0.
 VERIFY = str(CERT) if API.startswith("https") and CERT.exists() else True  # kendi imzalı sertifikaya güven
 DEFAULT_EQ = os.getenv("EQUIPMENT_ID", "SINAMICS-G120C")  # which machine is preselected
 LATEST = "En güncel (otomatik)"
-NO_UNIT = "— seçilmedi —"
 PENDING_TEXT = "⏳ Türkçe çeviri hazırlanıyor…"  # same text the API puts into a pending answer
 SS = st.session_state
 
@@ -140,14 +139,9 @@ def revisions():
     return [m["revision"] for m in meta(SS.token) if m["equipment_id"] == equipment()]
 
 
-def unit_numbers():
-    r = call("GET", "/units/numbers", params={"equipment_id": equipment()})
-    return body(r) if r.ok and isinstance(body(r), list) else []
-
-
 def chosen_unit():
-    u = SS.get("unit", NO_UNIT)
-    return None if u == NO_UNIT else u
+    """The machine number the user typed, spaces dropped and upper-cased the way the registry stores it; None when the box is empty."""
+    return "".join((SS.get("unit") or "").split()).upper() or None
 
 
 def show_part_check(res):
@@ -490,8 +484,8 @@ with st.sidebar:
                  help="Sorular yalnızca seçilen makinenin kılavuzundan cevaplanır.")
     st.selectbox("Kılavuz revizyonu", [LATEST] + revisions(), key="rev_choice",
                  help="Cevap yalnızca seçilen revizyondan verilir. Boş bırakırsan en güncel aktif revizyon kullanılır.")
-    st.selectbox("Makine no", [NO_UNIT] + unit_numbers(), key="unit", on_change=lambda: SS.pop("res", None),
-                 help="Parça sorularında (vida, kapak, fan …) kayıtlı parça modeli kılavuzdaki modelle karşılaştırılır. Kayıtlar 'Parça kaydı' sekmesinde.")
+    st.text_input("Makine no", key="unit", max_chars=40, placeholder="Örn: HM-2043", on_change=lambda: SS.pop("res", None),
+                  help="Makinenin üzerindeki numarayı yaz. Parça sorularında (vida, kapak, fan …) bu numaraya kayıtlı parça modeli kılavuzdaki modelle karşılaştırılır. Kayıtlar 'Parça kaydı' sekmesinde.")
     st.divider()
     if st.button("Çıkış", use_container_width=True):
         call("POST", "/logout")

@@ -13,6 +13,7 @@ APP = str(Path(__file__).parents[1] / "ui" / "app.py")
 EQS = []
 POLLS = []
 TICKETS = []
+UNITS = []
 class R:
     def __init__(s, code, data): s.status_code, s._d, s.ok, s.content = code, data, code < 400, b"\x89PNG"
     def json(s): return s._d
@@ -31,7 +32,7 @@ def fake(method, url, **kw):
     if p == "/loto/confirm":
         TICKETS.append(kw["json"]); return R(200, {"ticket": "tk-1", "ttl": 600})
     if p == "/ask":
-        assert kw["json"]["defer"] is True and "loto_confirmed" not in kw["json"]; EQS.append(kw["json"]["equipment_id"])
+        assert kw["json"]["defer"] is True and "loto_confirmed" not in kw["json"]; EQS.append(kw["json"]["equipment_id"]); UNITS.append(kw["json"].get("unit"))
         q = kw["json"]["query"]
         if kw["json"].get("loto_ticket") == "tk-1": return R(200, {**RES, "answer": "adımlar"})
         if "F30002" in q: return R(200, {**RES, "translation": "pending", "job": "j1", "answer": "orijinal\n\n⏳ Türkçe çeviri hazırlanıyor…"})
@@ -64,7 +65,10 @@ def test_ui_flows():
         at.run()  # the fragment's next poll (in the browser it reruns itself every 0.25 s)
         txt = str([m.value for m in at.markdown])
         assert "Türkçe: tamam" in txt and "hazırlanıyor" not in txt, txt[-300:]; print("deferred -> final ok")
+        assert UNITS[-1] is None  # nothing typed in "Makine no": the question carries no machine number
+        at.sidebar.text_input[0].set_value(" hm 2043 ").run()
         at.text_area[0].set_value("pizza").run(); [b for b in at.button if b.label.startswith("🔎")][0].click().run()
+        assert UNITS[-1] == "HM2043", UNITS  # typed by hand, sent the way the registry stores it
         assert not at.exception and "Kanıt yetersiz" in str([m.value for m in at.markdown]); print("abstain ok")
         at.text_area[0].set_value("kartı değiştir").run(); [b for b in at.button if b.label.startswith("🔎")][0].click().run()
         assert not at.exception and "LOTO" in str([m.value for m in at.markdown]); print("loto ok")
@@ -77,6 +81,7 @@ def test_ui_flows():
         at.sidebar.selectbox[0].select("PUMP-1").run()
         at.text_area[0].set_value("pompa sızdırıyor").run(); [b for b in at.button if b.label.startswith("🔎")][0].click().run()
         assert EQS[-1] == "PUMP-1" and "SINAMICS-G120C" in EQS, EQS
+        assert UNITS[-1] is None, UNITS  # another machine: the old machine number is cleared
 
 
 def test_f5_keeps_the_session():
