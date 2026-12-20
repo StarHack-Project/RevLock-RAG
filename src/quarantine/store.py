@@ -9,6 +9,8 @@ from pathlib import Path
 
 import jsonschema
 
+import drafts
+
 ROOT = Path(__file__).parents[2]
 NOTE_SCHEMA = json.loads((ROOT / "schemas" / "quarantine_note.json").read_text(encoding="utf-8"))
 CHUNK_SCHEMA = json.loads((ROOT / "schemas" / "chunk_metadata.json").read_text(encoding="utf-8"))
@@ -81,7 +83,8 @@ def approved_chunks():
     for n in _load():
         if n["status"] != "approved":
             continue
-        text = f"Saha notu (onaylı, {n['author_role']}): {n['summary']}"
+        label = "Taslak kılavuz" if n["revision"] == drafts.REVISION else "Saha notu"  # a section of a manual being written, not a note on an existing manual
+        text = f"{label} (onaylı, {n['author_role']}): {n['summary']}"
         if n["loto_steps"]:
             text += "\nLOTO adımları: " + "; ".join(n["loto_steps"])
         chunk = {"doc_id": n["note_id"], "equipment_id": n["equipment_id"], "revision": n["revision"],

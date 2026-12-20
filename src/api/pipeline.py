@@ -364,8 +364,10 @@ def note_ok(query, c):
 
 
 def format_notes(notes):
-    body = lambda c: re.sub(r"^Saha notu \(onaylı, [^)]*\): ", "", c["text"])  # the store's own prefix: the heading says it already
-    return "\n\n".join(f"**🛠️ Onaylı saha notu** `{c['doc_id']}` (kılavuz değildir; kılavuzla çelişirse kılavuz geçerlidir)\n\n{body(c)}" for c in notes)
+    body = lambda c: re.sub(r"^(?:Saha notu|Taslak kılavuz) \(onaylı, [^)]*\): ", "", c["text"])  # the store's own prefix: the heading says it already
+    head = lambda c: (f"**📘 Taslak kılavuz bölümü** `{c['doc_id']}` (onaylı; üretici kılavuzu değildir, resmî kılavuz eklenince onun yerine geçer)" if c["revision"] == "TASLAK"
+                      else f"**🛠️ Onaylı saha notu** `{c['doc_id']}` (kılavuz değildir; kılavuzla çelişirse kılavuz geçerlidir)")
+    return "\n\n".join(f"{head(c)}\n\n{body(c)}" for c in notes)
 
 
 def audit(record):

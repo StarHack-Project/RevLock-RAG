@@ -369,6 +369,63 @@ def note_screen():
             st.write(n["summary"])
 
 
+def draft_screen():
+    st.subheader("Kılavuz çalışması")
+    st.caption("Kılavuzu olmayan makinenin kılavuzunu sahadaki ekip yazar. Eklenen bölüm mühendis onaylayana kadar cevaplarda görünmez; onaylanınca o makinenin soruları bu bölümlerden cevaplanır.")
+    r = call("GET", "/drafts")
+    projects = body(r) if r.ok and isinstance(body(r), list) else []
+    if SS.role == "engineer":
+        with st.expander("Yeni kılavuz çalışması aç", expanded=not projects):
+            with st.form("draft_new", clear_on_submit=True):
+                name = st.text_input("Makine adı", max_chars=60, placeholder="Örn: Kompresör KB-45")
+                members = st.text_input("Görevli personel (kullanıcı adları, virgülle)", placeholder="tech1, tech2",
+                                        help="Yalnızca bu kişiler (ve sen) bölüm ekleyebilir.")
+                if st.form_submit_button("Çalışmayı aç", type="primary"):
+                    r = call("POST", "/drafts", json={"name": name, "members": [m for m in members.split(",") if m.strip()]})
+                    if r.ok:
+                        meta.clear()  # the machine list is cached: the new machine shows up in the sidebar
+                        st.success(f"Açıldı: {body(r)['name']}. Kenar çubuğundaki makine listesinde görünür.")
+                    else:
+                        st.error({"bad_name": "Makine adı 3–60 karakter olmalı.", "bad_member": "Kullanıcı adı küçük harf, rakam, nokta, tire ya da alt çizgiden oluşmalı."}.get(str(body(r).get("detail")), detail(r)))
+    if not projects:
+        st.info("Sana atanmış kılavuz çalışması yok." + ("" if SS.role == "engineer" else " Bir mühendis seni bir çalışmaya görevli olarak eklediğinde burada görünür."))
+        return
+    names = {p["equipment_id"]: p["name"] for p in projects}
+    pid = st.selectbox("Çalışma", list(names), format_func=names.get, key="draft_pick")
+    p = next(x for x in projects if x["equipment_id"] == pid)
+    st.markdown(chip("Açan " + p["created_by"], "info") + "".join(chip(m) for m in p["members"]), unsafe_allow_html=True)
+    if SS.username == p["created_by"] or SS.username in p["members"]:
+        with st.form("draft_add", clear_on_submit=True):
+            title = st.text_input("Bölüm başlığı", max_chars=80, placeholder="Örn: Yağ seviyesi kontrolü")
+            text = st.text_area("Bölüm metni", max_chars=1800, placeholder="Makineyi tanıtan, adım adım yazılmış bilgi…")
+            steps = st.text_area("LOTO adımları (her satıra bir adım; canlı ekipman işi anlatılıyorsa zorunlu)")
+            if st.form_submit_button("Onaya gönder", type="primary"):
+                if len(title.strip()) < 3 or len(text.strip()) < 3:
+                    st.error("Başlık ve metin en az 3 karakter olmalı.")
+                else:
+                    r = call("POST", "/notes", json={"equipment_id": pid, "revision": "TASLAK", "summary": f"{title.strip()}: {text.strip()}",
+                                                      "loto_steps": [s for s in steps.splitlines() if s.strip()]})
+                    if r.ok:
+                        st.success(f"Onaya gönderildi: {body(r)['note_id']} (onay bekliyor)")
+                        if not any(x.strip() for x in steps.splitlines()) and re.search(r"sök|değiştir|dokun|temas|gerilim|terminal|klemens", text, re.I):
+                            st.warning("Metin canlı ekipman işi anlatıyor görünüyor ama LOTO adımı yok: mühendis bunu LOTO adımı eklenmeden onaylayamaz.")
+                    else:
+                        st.error(detail(r))
+    else:
+        st.info("Bu çalışmaya bölüm ekleme yetkin yok: görevli personel olarak eklenmedin.")
+    st.markdown("#### Bölümler")
+    r = call("GET", "/notes")
+    rows = [n for n in (body(r) if r.ok and isinstance(body(r), list) else []) if n["equipment_id"] == pid]
+    if not rows:
+        st.info("Henüz bölüm yok.")
+    for n in rows:
+        label, kind = STATUS.get(n["status"], (n["status"], ""))
+        with st.container(border=True):
+            st.markdown(chip(label, kind) + chip(f"yazar {n['author_id']}") + f" `{n['note_id']}`", unsafe_allow_html=True)
+            st.write(n["summary"])
+    st.caption("Onaylanan bölümlerle soru sormak için kenar çubuğundan bu makineyi seç.")
+
+
 UNIT_STATUS = STATUS
 
 
@@ -454,7 +511,7 @@ def review_screen():
         st.info("Bekleyen not yok. 🎉")
     for n in pending:
         with st.container(border=True):
-            st.markdown(chip("Onay bekliyor", "warn") + chip(f"rev {n['revision']}") + f"yazar **{n['author_id']}** ({n['author_role']}) · `{n['note_id']}`", unsafe_allow_html=True)
+            st.markdown(chip("Onay bekliyor", "warn") + chip(names.get(n["equipment_id"], n["equipment_id"]), "info") + chip(f"rev {n['revision']}") + f"yazar **{n['author_id']}** ({n['author_role']}) · `{n['note_id']}`", unsafe_allow_html=True)
             st.write(n["summary"])
             if n["loto_steps"]:
                 st.markdown("LOTO adımları:\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(n["loto_steps"], 1)))
@@ -494,8 +551,8 @@ with st.sidebar:
         st.rerun()
 
 hero()
-tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu", "🔧 Parça kaydı"] + (["✅ Onaylar"] if SS.role == "engineer" else [])
-for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, unit_screen, review_screen)):
+tabs = ["💬 Soru sor", "🌐 Çeviri", "🛠️ Saha notu", "🔧 Parça kaydı", "📘 Kılavuz çalışması"] + (["✅ Onaylar"] if SS.role == "engineer" else [])
+for t, fn in zip(st.tabs(tabs), (ask_screen, translate_screen, note_screen, unit_screen, draft_screen, review_screen)):
     with t:
         fn()
 cookie_js(SS.token)

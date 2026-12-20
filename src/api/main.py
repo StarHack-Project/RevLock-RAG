@@ -20,6 +20,7 @@ import retrieval
 import trans
 import parts
 import loto_ticket
+import drafts
 import store
 import units
 import users
@@ -70,6 +71,11 @@ class NewNote(BaseModel):  # the author comes from the session, never from the r
     revision: str
     summary: str = Field(min_length=3, max_length=2000)
     loto_steps: list[str] = Field(default=[], max_length=20)
+
+
+class NewDraft(BaseModel):  # the creator comes from the session
+    name: str = Field(min_length=3, max_length=60)
+    members: list[str] = Field(default=[], max_length=20)
 
 
 class NewUnitPart(BaseModel):  # the author comes from the session
@@ -135,7 +141,10 @@ def meta(u=Depends(user)):
             seen[(c["equipment_id"], c["revision"])] = c["effective_date"]
     rows = [{"equipment_id": e, "name": EQUIP.get(e, {}).get("name", e), "examples": EQUIP.get(e, {}).get("examples", []),
              "revision": r, "effective_date": d} for (e, r), d in seen.items()]
-    return sorted(rows, key=lambda x: x["effective_date"], reverse=True)
+    rows = sorted(rows, key=lambda x: x["effective_date"], reverse=True)
+    # machines whose manual is still being written: they answer only from approved sections
+    return rows + [{"equipment_id": p["equipment_id"], "name": p["name"] + " (kılavuz çalışması)", "examples": [], "revision": drafts.REVISION,
+                    "effective_date": p["created_at"][:10]} for p in drafts.list_projects()]
 
 
 _last_ask = [0.0]
@@ -229,7 +238,13 @@ def translate(t: Text, u=Depends(user)):
 
 @app.post("/notes")
 def new_note(n: NewNote, u=Depends(user)):
-    if not any(c["equipment_id"] == n.equipment_id and c["revision"] == n.revision and c["source_type"] == "manual" for c in base.chunks):
+    project = drafts.get(n.equipment_id)
+    if project:
+        if n.revision != drafts.REVISION:
+            raise HTTPException(400, "unknown equipment/revision")
+        if not drafts.may_add(project, u["username"]):
+            raise HTTPException(403, "not_assigned")  # only the project's creator and named people add sections
+    elif not any(c["equipment_id"] == n.equipment_id and c["revision"] == n.revision and c["source_type"] == "manual" for c in base.chunks):
         raise HTTPException(400, "unknown equipment/revision")  # a typo'd revision would make the note unreachable
     note = store.submit(n.equipment_id, n.revision, u["username"], u["role"], n.summary, n.loto_steps)
     pipeline.audit({"event": "note_submitted", "note_id": note["note_id"], "author_id": u["username"]})
@@ -239,6 +254,21 @@ def new_note(n: NewNote, u=Depends(user)):
 @app.get("/notes")
 def notes(status: str | None = None, u=Depends(user)):
     return [n for n in store.list_notes(status) if u["role"] == "engineer" or n["author_id"] == u["username"]]
+
+
+@app.post("/drafts")
+def new_draft(d: NewDraft, u=Depends(engineer)):
+    try:
+        p = drafts.create(d.name, u["username"], d.members)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    pipeline.audit({"event": "draft_created", "equipment_id": p["equipment_id"], "created_by": u["username"], "members": p["members"]})
+    return p
+
+
+@app.get("/drafts")
+def draft_list(u=Depends(user)):
+    return [p for p in drafts.list_projects() if u["role"] == "engineer" or drafts.may_add(p, u["username"])]
 
 
 @app.post("/notes/{note_id}/review")

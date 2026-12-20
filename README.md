@@ -41,6 +41,7 @@ Hiçbir dil modeli cevap **yazmaz**. Model yalnızca çevirir (soru → İngiliz
 7. **Parça modeli kaydı:** makine numarasına, "hangi vida/fan/kapak" bilgisiyle birlikte parça modeli ya da yapım yılı kaydedilir. Teknisyen makine numarasını sol panelde kendisi yazar; numara parça kaydındakiyle aynıysa kayıt eşleşir. Teknisyen kaydı mühendis onayıyla geçerli olur. Parça sorusunda kayıt, kılavuz sayfasındaki parça numarasıyla karşılaştırılır; uyuşmazlıkta cevap değişmez ama uyarı çıkar. Aynı makinenin birden fazla kılavuz baskısı varsa kayıtlı parça hangi baskıyla eşleşiyorsa cevap o baskıdan verilir. Seçili makinenin standarttan farklı parçaları soru ekranının başında görünür.
 8. **Giriş ve denetim:** teknisyen / mühendis rolleri, ortak anahtar yok; her soru, onay ve kayıt işlemi **hash zincirli** denetim kaydına yazılır (`python tools/verify_audit.py` değişiklik olursa satırı söyler).
 9. **Çeviri sekmesi:** herhangi bir dildeki metni aynı denetimlerle Türkçeye çevirir.
+10. **Kılavuz çalışması:** kılavuzu olmayan makine için mühendis bir çalışma açar ve görevli personeli yazar; personel bölümleri saha notu gibi ekler, bölümler başka bir mühendisin onayına (dört göz) düşer. Onaylanan bölümler o makinenin cevaplarında "Taslak kılavuz bölümü" etiketiyle görünür; resmî kılavuz değildir.
 
 Bkz. [docs/architecture.md](docs/architecture.md).
 
