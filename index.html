@@ -1013,11 +1013,11 @@
     }
 
     /* ==========================================================================
-       9. 8 ÖZELLİK KARTI
+       9. 9 ÖZELLİK KARTI
        ========================================================================== */
     .features-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 18px;
     }
 
@@ -1876,9 +1876,9 @@
 
           <article class="stat-card reveal">
             <div>
-              <div class="stat-value" data-i18n="problem.s2Val">27 saat / ay</div>
+              <div class="stat-value" data-i18n="problem.s2Val">%11 · 1,4T USD</div>
               <p class="stat-desc" data-i18n="problem.s2Desc">
-                Büyük bir sanayi tesisi ayda ortalama bu kadar plansız duruş yaşıyor.
+                Plansız duruş dünyanın en büyük 500 şirketine gelirlerinin %11'ine, yıllık yaklaşık 1,4 trilyon USD'ye mal oluyor.
               </p>
             </div>
             <div class="stat-source">Siemens, The True Cost of Downtime 2024</div>
@@ -2084,7 +2084,7 @@
     </section>
 
     <!-- ======================================================================
-         5. 8 ÖZELLİK KARTI
+         5. 9 ÖZELLİK KARTI
          ====================================================================== -->
     <section id="ozellikler" class="section-divider">
       <div class="container">
@@ -2092,7 +2092,7 @@
           <span class="eyebrow" data-i18n="features.eyebrow">Özellikler</span>
           <h2 class="section-title" data-i18n="features.title">Saha güvenliği ve izlenebilirlik için tasarlandı.</h2>
           <p class="section-lead" data-i18n="features.lead">
-            Bakım ekibinin ihtiyaç duyduğu hız, tesis güvenliğinin gerektirdiği sıkı kurallarla birleşir.
+            Çoklu makine izolasyonu, sunucu doğrulamalı LOTO ve parça modeli takibi tek yerel sistemde birleşir.
           </p>
         </div>
 
@@ -2105,8 +2105,8 @@
                 <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
               </svg>
             </div>
-            <h3 data-i18n="features.f1Title">Revizyon kilidi</h3>
-            <p data-i18n="features.f1Desc">Yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verir. Eski baskıdan yanlış bilgi gelmez.</p>
+            <h3 data-i18n="features.f1Title">Revizyon kilidi ve çoklu makine</h3>
+            <p data-i18n="features.f1Desc">Yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verir; farklı makineler aynı indekste birbirinden tamamen izole çalışır.</p>
           </article>
 
           <!-- 2. Tamamen yerel arama -->
@@ -2118,7 +2118,7 @@
               </svg>
             </div>
             <h3 data-i18n="features.f2Title">Tamamen yerel arama</h3>
-            <p data-i18n="features.f2Desc">BM25 ve bge-m3 vektörlerini RRF ile birleştirerek yerel indekste arar. İnternet bağlantısı gerekmez.</p>
+            <p data-i18n="features.f2Desc">BM25 ve bge-m3 vektörlerini RRF ile birleştirerek yerel indekste arar. Ollama kapalıyken bile BM25 modunda çökmeden çalışır.</p>
           </article>
 
           <!-- 3. Çekimser kalma -->
@@ -2133,7 +2133,7 @@
             <p data-i18n="features.f3Desc">Kanıt yoksa ya da kod kılavuzda geçmiyorsa "Kanıt yetersiz — Mühendise Devret" der, tahmin yürütmez.</p>
           </article>
 
-          <!-- 4. Zorunlu LOTO kapısı -->
+          <!-- 4. Sunucu doğrulamalı LOTO kapısı -->
           <article class="feature-card is-warn reveal">
             <div class="feature-icon" role="img" aria-label="LOTO uyarı ikonu" data-i18n-aria="features.f4Icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -2142,8 +2142,8 @@
                 <circle cx="12" cy="17.2" r="0.8" fill="currentColor"></circle>
               </svg>
             </div>
-            <h3 data-i18n="features.f4Title">Zorunlu LOTO kapısı</h3>
-            <p data-i18n="features.f4Desc">Tehlikeli işlemde teknisyen kilitleme ve etiketleme onayı vermeden bakım adımları gösterilmez.</p>
+            <h3 data-i18n="features.f4Title">Sunucu doğrulamalı LOTO kapısı</h3>
+            <p data-i18n="features.f4Desc">Tehlikeli işlemde adımlar, sunucunun kullanıcıya, makineye ve soruya özel verdiği 10 dakikalık onay bileti olmadan açılmaz.</p>
           </article>
 
           <!-- 5. Doğrulanmış Türkçe -->
@@ -2154,11 +2154,22 @@
                 <polyline points="9 12 11.2 14.2 15.5 9.8"></polyline>
               </svg>
             </div>
-            <h3 data-i18n="features.f5Title">Doğrulanmış Türkçe</h3>
-            <p data-i18n="features.f5Desc">Her satır kod, sayı, ekran yazısı, yön, terim ve anlam yönünden kontrol edilir; geçemeyen İngilizce kalır. Orijinal metin ve sayfa görüntüsü her cevapta yer alır.</p>
+            <h3 data-i18n="features.f5Title">Doğrulanmış Türkçe (tek model)</h3>
+            <p data-i18n="features.f5Desc">translategemma:4b her satırı ayrı çevirir; kod, sayı, ekran yazısı, yön ve terimler kural tabanlı denetlenir, geçemeyen İngilizce kalır.</p>
           </article>
 
-          <!-- 6. Saha notu hafızası -->
+          <!-- 6. Parça modeli kaydı -->
+          <article class="feature-card reveal">
+            <div class="feature-icon" role="img" aria-label="Parça modeli kaydı ikonu" data-i18n-aria="features.f9Icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a2 2 0 1 0 2.8 2.8l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.8-2.8 2.2-2.2z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="features.f9Title">Parça modeli kaydı</h3>
+            <p data-i18n="features.f9Desc">Makine numarasına göre kayıtlı parça modeli (vida, fan, kapak…) kanıt sayfasıyla karşılaştırılır; uyuşmazlıkta mühendis onaylı uyarı gösterilir.</p>
+          </article>
+
+          <!-- 7. Saha notu hafızası -->
           <article class="feature-card reveal">
             <div class="feature-icon" role="img" aria-label="Saha notu ikonu" data-i18n-aria="features.f6Icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -2172,7 +2183,7 @@
             <p data-i18n="features.f6Desc">Teknisyen notu karantinaya girer, mühendis onayı (dört göz) olmadan cevaplara eklenmez. Onaylı not "kılavuz değildir" etiketiyle gösterilir.</p>
           </article>
 
-          <!-- 7. Rol tabanlı giriş ve denetim -->
+          <!-- 8. Rol tabanlı giriş ve hash zincirli denetim -->
           <article class="feature-card reveal">
             <div class="feature-icon" role="img" aria-label="Rol ve denetim ikonu" data-i18n-aria="features.f7Icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -2181,11 +2192,11 @@
                 <path d="M16 11l2 2 4-4"></path>
               </svg>
             </div>
-            <h3 data-i18n="features.f7Title">Rol tabanlı giriş ve denetim</h3>
-            <p data-i18n="features.f7Desc">Teknisyen ve mühendis rolleri ayrıdır. Her soru denetim kaydına yazılır; hatalı girişlerde kilit devreye girer.</p>
+            <h3 data-i18n="features.f7Title">Giriş ve hash zincirli denetim</h3>
+            <p data-i18n="features.f7Desc">Teknisyen ve mühendis rolleri ayrıdır; her soru, onay ve kayıt hash zincirli denetim kaydına yazılır ve değişiklik anında tespit edilir.</p>
           </article>
 
-          <!-- 8. Çeviri sekmesi -->
+          <!-- 9. Çeviri sekmesi -->
           <article class="feature-card reveal">
             <div class="feature-icon" role="img" aria-label="Çeviri sekmesi ikonu" data-i18n-aria="features.f8Icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -2440,66 +2451,69 @@
       <div class="container">
         <div class="section-head reveal">
           <span class="eyebrow" data-i18n="results.eyebrow">Sonuçlar</span>
-          <h2 class="section-title" data-i18n="results.title">Gerçek indeks ve gerçek Ollama ile ölçüldü.</h2>
+          <h2 class="section-title" data-i18n="results.title">İki kılavuz, gerçek indeks ve gerçek Ollama ile ölçüldü.</h2>
           <p class="section-lead" data-i18n="results.lead">
-            17 soruluk altın set üzerinde çalışan API ve yerel modellerle elde edilen sonuçlar ve açıkça belirtilen sınırlar.
+            Siemens SINAMICS G120C altın seti (17 soru) ve bağımsız Haas Mill NGC seti (26 soru) sonuçları ile açıkça belirtilen sınırlar.
           </p>
         </div>
 
         <div class="results-grid">
           <article class="metric-tile reveal">
             <div class="metric-num">17/17</div>
-            <div class="metric-label" data-i18n="results.m1">Doğru davranış (cevap / çekimser / LOTO)</div>
+            <div class="metric-label" data-i18n="results.m1">Altın set doğru davranış (Siemens G120C)</div>
+          </article>
+          <article class="metric-tile reveal">
+            <div class="metric-num">20/26</div>
+            <div class="metric-label" data-i18n="results.m2">Bağımsız set (%76,9 · Haas Mill NGC)</div>
           </article>
           <article class="metric-tile reveal">
             <div class="metric-num">%100</div>
-            <div class="metric-label" data-i18n="results.m2">Çekimser kalma doğruluğu</div>
-          </article>
-          <article class="metric-tile reveal">
-            <div class="metric-num">%100</div>
-            <div class="metric-label" data-i18n="results.m3">LOTO kapısı yakalama</div>
-          </article>
-          <article class="metric-tile reveal">
-            <div class="metric-num">%100</div>
-            <div class="metric-label" data-i18n="results.m4">Revizyon kilidi</div>
+            <div class="metric-label" data-i18n="results.m3">Konu dışı reddetme &amp; revizyon kilidi</div>
           </article>
           <article class="metric-tile reveal">
             <div class="metric-num">%77,8</div>
-            <div class="metric-label" data-i18n="results.m5">Cevapta beklenen sayfa isabeti</div>
+            <div class="metric-label" data-i18n="results.m4">Beklenen sayfa isabeti (7/9 ve 14/18)</div>
+          </article>
+          <article class="metric-tile reveal">
+            <div class="metric-num">118</div>
+            <div class="metric-label" data-i18n="results.m5">Otomatik birim testi (pytest)</div>
           </article>
         </div>
 
         <div class="compare-panel reveal">
           <div class="compare-head">
-            <h3 data-i18n="results.cmpTitle">Çeviri doğrulama kıyası</h3>
-            <span class="chip" data-i18n="results.cmpSub">52 gerçek kılavuz satırı · otomatik kontrolü geçen</span>
+            <h3 data-i18n="results.cmpTitle">Bağımsız set ve çeviri doğrulama özeti</h3>
+            <span class="chip" data-i18n="results.cmpSub">translategemma:4b + bge-m3 · gerçek Ollama</span>
           </div>
 
           <div class="compare-bars">
             <div class="bar-row">
-              <span class="bar-name" data-i18n="results.bBoth">İkisi birlikte (yedekli)</span>
+              <span class="bar-name" data-i18n="results.bTr">Çeviri doğrulama (translategemma:4b)</span>
               <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill" style="width: 98.1%;"></div>
+                <div class="bar-fill" style="width: 90.4%;"></div>
               </div>
-              <span class="bar-score">51 / 52</span>
+              <span class="bar-score">47 / 52</span>
             </div>
 
             <div class="bar-row">
-              <span class="bar-name">qwen2.5:7b</span>
+              <span class="bar-name" data-i18n="results.bHaasBeh">Haas bağımsız set · doğru davranış</span>
               <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill" style="width: 96.2%;"></div>
+                <div class="bar-fill" style="width: 76.9%;"></div>
               </div>
-              <span class="bar-score">50 / 52</span>
+              <span class="bar-score">20 / 26</span>
             </div>
 
             <div class="bar-row">
-              <span class="bar-name">translategemma:4b</span>
+              <span class="bar-name" data-i18n="results.bHaasPage">Haas bağımsız set · sayfa isabeti</span>
               <div class="bar-track" aria-hidden="true">
-                <div class="bar-fill is-muted" style="width: 92.3%;"></div>
+                <div class="bar-fill is-muted" style="width: 77.8%;"></div>
               </div>
-              <span class="bar-score">48 / 52</span>
+              <span class="bar-score">14 / 18</span>
             </div>
           </div>
+          <p style="margin-top: 14px; font-size: 0.85rem; color: var(--text-muted);" data-i18n="results.latencyNote">
+            Gerçek gecikme ortancası: altın sette 409 ms (p95 9,0 sn soğuk ilk soru), bağımsız Haas setinde 253 ms (p95 1,39 sn). Bağımsız setteki 6 sapmanın tamamı temkinli yöndedir (gereksiz kilit kartı veya çekimserlik; kilitsiz geçen riskli soru yok).
+          </p>
         </div>
 
         <!-- Açık ve dürüst Sınırlar kutusu -->
@@ -2513,9 +2527,10 @@
             <span data-i18n="results.limitsTitle">Sınırlar</span>
           </h3>
           <ul class="limits-list">
-            <li data-i18n="results.lim1">Altın set geliştirme sırasında şekillendi; bağımsız (held-out) bir sınav değildir.</li>
-            <li data-i18n="results.lim2">Cevap kalitesi ayrıca ölçülmedi; bu nedenle orijinal metin ve kanıt sayfası her cevapta gösterilir.</li>
-            <li data-i18n="results.lim3">Sistem yalnızca tek bir kılavuz üzerinde denendi: Siemens SINAMICS G120C (09/2017, FW V4.7 SP9).</li>
+            <li data-i18n="results.lim1">Altın set geliştirme sırasında şekillendi; bağımsız Haas seti (26 soru) yukarıda ayrı olarak ölçüldü.</li>
+            <li data-i18n="results.lim2">Kilit kartı, kılavuz sayfasında uyarı metni geçen bazı bilgi sorularında da açılabiliyor; soru çevirisinde terim sözlüğü yok.</li>
+            <li data-i18n="results.lim3">Cevap kalitesi ayrıca ölçülmedi; bu nedenle orijinal metin ve kanıt sayfası her cevapta gösterilir.</li>
+            <li data-i18n="results.lim4">İki kılavuz (Siemens SINAMICS G120C 09/2017 ve Haas Mill NGC P, 2021-12) üzerinde denendi; aynı makinenin ikinci kılavuz baskısı yalnızca test verisiyle denendi.</li>
           </ul>
         </aside>
       </div>
@@ -2544,7 +2559,7 @@
               </li>
               <li>
                 <span class="spec-key" data-i18n="setup.kModels">Yerel Ollama modelleri</span>
-                <span class="spec-val mono">bge-m3 · translategemma:4b · qwen2.5:7b</span>
+                <span class="spec-val mono">bge-m3 · translategemma:4b</span>
               </li>
               <li>
                 <span class="spec-key" data-i18n="setup.kGpu">Donanım</span>
@@ -2568,20 +2583,22 @@
                 <span id="copyBtnLabel" data-i18n="setup.copy">Kopyala</span>
               </button>
             </div>
-            <pre class="code-pre"><code id="setupCodeBlock"><span class="code-comment"># 1. Bağımlılıklar ve yerel modeller</span>
+            <pre class="code-pre"><code id="setupCodeBlock"><span class="code-comment"># 1. Bağımlılıklar ve yerel modeller (tek çeviri modeli)</span>
 pip install -r requirements.txt
 ollama pull bge-m3
 ollama pull translategemma:4b
-ollama pull qwen2.5:7b
 
-<span class="code-comment"># 2. Kılavuzu yerel olarak indeksle</span>
+<span class="code-comment"># 2. Kılavuzu yerel olarak indeksle (birden fazla makine eklenebilir)</span>
 python src/ingest/build_index.py --pdf data/manuals/&lt;dosya&gt;.pdf --doc-id &lt;kimlik&gt; --equipment SINAMICS-G120C --revision 09/2017-FW4.7SP9 --effective-date &lt;YYYY-MM-DD&gt; --out data/index --embed
 
 <span class="code-comment"># 3. Teknisyen ve mühendis kullanıcılarını ekle</span>
 python src/auth/users.py add tech1 technician
 python src/auth/users.py add eng1 engineer
 
-<span class="code-comment"># 4. API ve arayüzü başlat (iki ayrı terminal)</span>
+<span class="code-comment"># 4. Testleri çalıştır (118 test, Ollama gerekmez)</span>
+python -m pytest
+
+<span class="code-comment"># 5. API ve arayüzü başlat (iki ayrı terminal)</span>
 python src/serve.py
 streamlit run ui/app.py</code></pre>
           </div>
@@ -2706,8 +2723,8 @@ streamlit run ui/app.py</code></pre>
           "problem.title": "Fabrikalar kılavuzlarını genel bulut yapay zekâya yükleyemiyor.",
           "problem.lead": "Makine şemaları, devre diyagramları ve bakım kılavuzları tesis dışına çıkarılamıyor. Plansız duruşlar pahalı, güvenlik ihlalleri ise hayati risk taşıyor.",
           "problem.s1Desc": "Kuruluşlar gizlilik ve veri güvenliği nedeniyle üretken yapay zekâyı en azından geçici olarak yasakladı.",
-          "problem.s2Val": "27 saat / ay",
-          "problem.s2Desc": "Büyük bir sanayi tesisi ayda ortalama bu kadar plansız duruş yaşıyor.",
+          "problem.s2Val": "%11 · 1,4T USD",
+          "problem.s2Desc": "Plansız duruş dünyanın en büyük 500 şirketine gelirlerinin %11'ine, yıllık yaklaşık 1,4 trilyon USD'ye mal oluyor.",
           "problem.s3Val": "125.000 USD/saat",
           "problem.s3Desc": "Tipik bir sanayi işletmesi için plansız duruşun yaklaşık saatlik maliyeti.",
           "problem.s4Val": "2.562 ihlal",
@@ -2760,28 +2777,31 @@ streamlit run ui/app.py</code></pre>
           "how.twoStage": "Cevap iki aşamada gelir: kılavuzun kendi metni hemen, satır satır doğrulanmış Türkçe arkadan.",
           "features.eyebrow": "Özellikler",
           "features.title": "Saha güvenliği ve izlenebilirlik için tasarlandı.",
-          "features.lead": "Bakım ekibinin ihtiyaç duyduğu hız, tesis güvenliğinin gerektirdiği sıkı kurallarla birleşir.",
+          "features.lead": "Çoklu makine izolasyonu, sunucu doğrulamalı LOTO ve parça modeli takibi tek yerel sistemde birleşir.",
           "features.f1Icon": "Revizyon kilidi ikonu",
-          "features.f1Title": "Revizyon kilidi",
-          "features.f1Desc": "Yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verir. Eski baskıdan yanlış bilgi gelmez.",
+          "features.f1Title": "Revizyon kilidi ve çoklu makine",
+          "features.f1Desc": "Yalnızca ilgili makinenin geçerli kılavuz revizyonundan cevap verir; farklı makineler aynı indekste birbirinden tamamen izole çalışır.",
           "features.f2Icon": "Yerel arama ikonu",
           "features.f2Title": "Tamamen yerel arama",
-          "features.f2Desc": "BM25 ve bge-m3 vektörlerini RRF ile birleştirerek yerel indekste arar. İnternet bağlantısı gerekmez.",
+          "features.f2Desc": "BM25 ve bge-m3 vektörlerini RRF ile birleştirerek yerel indekste arar. Ollama kapalıyken bile BM25 modunda çökmeden çalışır.",
           "features.f3Icon": "Çekimser kalma ikonu",
           "features.f3Title": "Çekimser kalma",
           "features.f3Desc": "Kanıt yoksa ya da kod kılavuzda geçmiyorsa \"Kanıt yetersiz — Mühendise Devret\" der, tahmin yürütmez.",
           "features.f4Icon": "LOTO uyarı ikonu",
-          "features.f4Title": "Zorunlu LOTO kapısı",
-          "features.f4Desc": "Tehlikeli işlemde teknisyen kilitleme ve etiketleme onayı vermeden bakım adımları gösterilmez.",
+          "features.f4Title": "Sunucu doğrulamalı LOTO kapısı",
+          "features.f4Desc": "Tehlikeli işlemde adımlar, sunucunun kullanıcıya, makineye ve soruya özel verdiği 10 dakikalık onay bileti olmadan açılmaz.",
           "features.f5Icon": "Doğrulanmış çeviri ikonu",
-          "features.f5Title": "Doğrulanmış Türkçe",
-          "features.f5Desc": "Her satır kod, sayı, ekran yazısı, yön, terim ve anlam yönünden kontrol edilir; geçemeyen İngilizce kalır. Orijinal metin ve sayfa görüntüsü her cevapta yer alır.",
+          "features.f5Title": "Doğrulanmış Türkçe (tek model)",
+          "features.f5Desc": "translategemma:4b her satırı ayrı çevirir; kod, sayı, ekran yazısı, yön ve terimler kural tabanlı denetlenir, geçemeyen İngilizce kalır.",
+          "features.f9Icon": "Parça modeli kaydı ikonu",
+          "features.f9Title": "Parça modeli kaydı",
+          "features.f9Desc": "Makine numarasına göre kayıtlı parça modeli (vida, fan, kapak…) kanıt sayfasıyla karşılaştırılır; uyuşmazlıkta mühendis onaylı uyarı gösterilir.",
           "features.f6Icon": "Saha notu ikonu",
           "features.f6Title": "Saha notu hafızası",
           "features.f6Desc": "Teknisyen notu karantinaya girer, mühendis onayı (dört göz) olmadan cevaplara eklenmez. Onaylı not \"kılavuz değildir\" etiketiyle gösterilir.",
           "features.f7Icon": "Rol ve denetim ikonu",
-          "features.f7Title": "Rol tabanlı giriş ve denetim",
-          "features.f7Desc": "Teknisyen ve mühendis rolleri ayrıdır. Her soru denetim kaydına yazılır; hatalı girişlerde kilit devreye girer.",
+          "features.f7Title": "Giriş ve hash zincirli denetim",
+          "features.f7Desc": "Teknisyen ve mühendis rolleri ayrıdır; her soru, onay ve kayıt hash zincirli denetim kaydına yazılır ve değişiklik anında tespit edilir.",
           "features.f8Icon": "Çeviri sekmesi ikonu",
           "features.f8Title": "Çeviri sekmesi",
           "features.f8Desc": "Herhangi bir dildeki teknik metni aynı kod, sayı, yön ve terim denetimleriyle Türkçeye çevirir.",
@@ -2826,20 +2846,24 @@ streamlit run ui/app.py</code></pre>
           "tour.c3Title": "Onay verilmeden tehlikeli işlem adımları açılmaz.",
           "tour.c3Body": "Soru veya eşleşen kılavuz bölümü yüksek gerilim, sökme ya da değişim sinyali taşıdığında sistem cevabı duraklatır. Yukarıdaki kutuyu işaretleyerek kapının nasıl çalıştığını deneyebilirsiniz.",
           "results.eyebrow": "Sonuçlar",
-          "results.title": "Gerçek indeks ve gerçek Ollama ile ölçüldü.",
-          "results.lead": "17 soruluk altın set üzerinde çalışan API ve yerel modellerle elde edilen sonuçlar ve açıkça belirtilen sınırlar.",
-          "results.m1": "Doğru davranış (cevap / çekimser / LOTO)",
-          "results.m2": "Çekimser kalma doğruluğu",
-          "results.m3": "LOTO kapısı yakalama",
-          "results.m4": "Revizyon kilidi",
-          "results.m5": "Cevapta beklenen sayfa isabeti",
-          "results.cmpTitle": "Çeviri doğrulama kıyası",
-          "results.cmpSub": "52 gerçek kılavuz satırı · otomatik kontrolü geçen",
-          "results.bBoth": "İkisi birlikte (yedekli)",
+          "results.title": "İki kılavuz, gerçek indeks ve gerçek Ollama ile ölçüldü.",
+          "results.lead": "Siemens SINAMICS G120C altın seti (17 soru) ve bağımsız Haas Mill NGC seti (26 soru) sonuçları ile açıkça belirtilen sınırlar.",
+          "results.m1": "Altın set doğru davranış (Siemens G120C)",
+          "results.m2": "Bağımsız set (%76,9 · Haas Mill NGC)",
+          "results.m3": "Konu dışı reddetme & revizyon kilidi",
+          "results.m4": "Beklenen sayfa isabeti (7/9 ve 14/18)",
+          "results.m5": "Otomatik birim testi (pytest)",
+          "results.cmpTitle": "Bağımsız set ve çeviri doğrulama özeti",
+          "results.cmpSub": "translategemma:4b + bge-m3 · gerçek Ollama",
+          "results.bTr": "Çeviri doğrulama (translategemma:4b)",
+          "results.bHaasBeh": "Haas bağımsız set · doğru davranış",
+          "results.bHaasPage": "Haas bağımsız set · sayfa isabeti",
+          "results.latencyNote": "Gerçek gecikme ortancası: altın sette 409 ms (p95 9,0 sn soğuk ilk soru), bağımsız Haas setinde 253 ms (p95 1,39 sn). Bağımsız setteki 6 sapmanın tamamı temkinli yöndedir (gereksiz kilit kartı veya çekimserlik; kilitsiz geçen riskli soru yok).",
           "results.limitsTitle": "Sınırlar",
-          "results.lim1": "Altın set geliştirme sırasında şekillendi; bağımsız (held-out) bir sınav değildir.",
-          "results.lim2": "Cevap kalitesi ayrıca ölçülmedi; bu nedenle orijinal metin ve kanıt sayfası her cevapta gösterilir.",
-          "results.lim3": "Sistem yalnızca tek bir kılavuz üzerinde denendi: Siemens SINAMICS G120C (09/2017, FW V4.7 SP9).",
+          "results.lim1": "Altın set geliştirme sırasında şekillendi; bağımsız Haas seti (26 soru) yukarıda ayrı olarak ölçüldü.",
+          "results.lim2": "Kilit kartı, kılavuz sayfasında uyarı metni geçen bazı bilgi sorularında da açılabiliyor; soru çevirisinde terim sözlüğü yok.",
+          "results.lim3": "Cevap kalitesi ayrıca ölçülmedi; bu nedenle orijinal metin ve kanıt sayfası her cevapta gösterilir.",
+          "results.lim4": "İki kılavuz (Siemens SINAMICS G120C 09/2017 ve Haas Mill NGC P, 2021-12) üzerinde denendi; aynı makinenin ikinci kılavuz baskısı yalnızca test verisiyle denendi.",
           "setup.eyebrow": "Kurulum ve çalışma ortamı",
           "setup.title": "Tek bir iş istasyonunda, ağa kapalı çalışır.",
           "setup.lead": "Modeller indirildikten sonra Wi-Fi kapatılarak demo yapılabilir. Tek ağ bağlantısı yerel Ollama servisidir.",
@@ -2901,8 +2925,8 @@ streamlit run ui/app.py</code></pre>
           "problem.title": "Factories cannot upload machine schematics and manuals to public cloud AI.",
           "problem.lead": "Equipment manuals and wiring diagrams stay on-site for confidentiality. Unplanned downtime is costly, and skipped safety steps put technicians at risk.",
           "problem.s1Desc": "Organizations banned generative AI at least temporarily due to privacy and data security concerns.",
-          "problem.s2Val": "27 hours / mo",
-          "problem.s2Desc": "Average unplanned downtime per month at a large industrial plant.",
+          "problem.s2Val": "11% · $1.4T/yr",
+          "problem.s2Desc": "Unplanned downtime costs the world's 500 largest companies 11% of revenue — roughly $1.4 trillion per year.",
           "problem.s3Val": "$125,000 / hr",
           "problem.s3Desc": "Approximate hourly cost of unplanned downtime for a typical industrial facility.",
           "problem.s4Val": "2,562 citations",
@@ -2955,28 +2979,31 @@ streamlit run ui/app.py</code></pre>
           "how.twoStage": "Responses arrive in two stages: the manual's own text immediately, followed by line-verified Turkish.",
           "features.eyebrow": "Features",
           "features.title": "Built for shop-floor safety and auditability.",
-          "features.lead": "Fast retrieval for maintenance teams paired with strict deterministic safeguards.",
+          "features.lead": "Multi-machine isolation, server-verified LOTO tickets, and part model tracking in one offline system.",
           "features.f1Icon": "Revision lock icon",
-          "features.f1Title": "Revision lock",
-          "features.f1Desc": "Answers strictly from the active manual revision for the selected machine. Superseded editions cannot leak in.",
+          "features.f1Title": "Revision lock & multi-machine",
+          "features.f1Desc": "Answers strictly from the active manual revision for the selected machine; multiple machines stay fully isolated in one index.",
           "features.f2Icon": "Local search icon",
           "features.f2Title": "Fully local search",
-          "features.f2Desc": "Combines BM25 and bge-m3 vectors via Reciprocal Rank Fusion on a local index. No internet connection required.",
+          "features.f2Desc": "Combines BM25 and bge-m3 vectors via RRF on a local index. Even if Ollama is down, it degrades gracefully to BM25 mode.",
           "features.f3Icon": "Abstention icon",
           "features.f3Title": "Strict abstention",
           "features.f3Desc": "If evidence is insufficient or a code is not in the manual, it responds \"Insufficient evidence — Escalate to Engineer\" instead of guessing.",
           "features.f4Icon": "LOTO warning icon",
-          "features.f4Title": "Mandatory LOTO gate",
-          "features.f4Desc": "For hazardous procedures, steps stay hidden until the technician explicitly confirms Lockout/Tagout.",
+          "features.f4Title": "Server-verified LOTO gate",
+          "features.f4Desc": "Hazardous steps unlock only with a server-issued 10-minute ticket bound to the user, machine, and query (POST /loto/confirm).",
           "features.f5Icon": "Verified translation icon",
-          "features.f5Title": "Verified Turkish",
-          "features.f5Desc": "Each translated line is automatically checked for codes, numbers, display strings, direction, terms, and meaning; failed lines stay in English. Original text and page image always appear.",
+          "features.f5Title": "Verified Turkish (single model)",
+          "features.f5Desc": "translategemma:4b translates one line per call; codes, numbers, display labels, direction, and terms are checked deterministically, and failed lines stay in English.",
+          "features.f9Icon": "Part model registry icon",
+          "features.f9Title": "Part model registry",
+          "features.f9Desc": "Tracks unit-specific part models (bolts, fans, covers…) by machine number, compares them against the proof page, and warns on mismatch.",
           "features.f6Icon": "Field note icon",
           "features.f6Title": "Quarantined field notes",
           "features.f6Desc": "Technician notes enter quarantine and require engineer approval (four-eyes review) before entering search. Approved notes carry a \"not a manual\" label.",
           "features.f7Icon": "Role and audit icon",
-          "features.f7Title": "Role-based access & audit",
-          "features.f7Desc": "Separate technician and engineer roles, account lockout on failed logins, and full audit logging of every query.",
+          "features.f7Title": "Access control & hash-chained audit",
+          "features.f7Desc": "Separate technician and engineer roles with lockout; every query, approval, and record is written to a tamper-evident hash-chained audit log.",
           "features.f8Icon": "Translation tab icon",
           "features.f8Title": "Translation tab",
           "features.f8Desc": "Translates technical text from any language into Turkish using the same line-by-line deterministic verification checks.",
@@ -3021,20 +3048,24 @@ streamlit run ui/app.py</code></pre>
           "tour.c3Title": "Hazardous steps stay locked until confirmed.",
           "tour.c3Body": "Whenever a query or matched manual passage signals live voltage, removal, or replacement risk, the system pauses output. Toggle the checkbox above to test the safety gate.",
           "results.eyebrow": "Evaluation",
-          "results.title": "Measured against the real index and local Ollama.",
-          "results.lead": "Results on the 17-question golden set using the live local index and real Ollama models, alongside explicit limitations.",
-          "results.m1": "Correct behavior (answer / abstain / LOTO)",
-          "results.m2": "Abstention accuracy",
-          "results.m3": "LOTO gate capture",
-          "results.m4": "Revision lock enforcement",
-          "results.m5": "Expected page hit rate on answers",
-          "results.cmpTitle": "Translation verification benchmark",
-          "results.cmpSub": "52 real manual lines · passing automated checks",
-          "results.bBoth": "Combined (fallback pair)",
+          "results.title": "Measured across two manuals with the live index and local Ollama.",
+          "results.lead": "Results on the 17-question Siemens SINAMICS G120C golden set and the 26-question independent Haas Mill NGC held-out set, alongside explicit limitations.",
+          "results.m1": "Golden set correct behavior (Siemens G120C)",
+          "results.m2": "Held-out set (76.9% · Haas Mill NGC)",
+          "results.m3": "Off-topic refusal & revision lock",
+          "results.m4": "Expected page hit rate (7/9 & 14/18)",
+          "results.m5": "Automated unit tests (pytest)",
+          "results.cmpTitle": "Held-out evaluation & translation checks",
+          "results.cmpSub": "translategemma:4b + bge-m3 · live Ollama",
+          "results.bTr": "Translation verification (translategemma:4b)",
+          "results.bHaasBeh": "Haas held-out set · correct behavior",
+          "results.bHaasPage": "Haas held-out set · expected page hit",
+          "results.latencyNote": "Measured median latency: 409 ms on golden set (p95 9.0 s cold first query), 253 ms on Haas held-out set (p95 1.39 s). All 6 misses on the held-out set err on the safe side (extra LOTO gate or abstention; zero risky questions passed unlocked).",
           "results.limitsTitle": "Limitations",
-          "results.lim1": "The golden set was shaped during development; it is not an independent held-out benchmark.",
-          "results.lim2": "Answer prose quality was not separately scored; this is why original text and page proof accompany every answer.",
-          "results.lim3": "Evaluated on a single manual so far: Siemens SINAMICS G120C (09/2017, FW V4.7 SP9).",
+          "results.lim1": "The golden set was shaped during development; the 26-question Haas Mill NGC held-out set was evaluated separately above.",
+          "results.lim2": "The LOTO card can also trigger on informational questions when the source page contains warning text; query translation has no glossary yet.",
+          "results.lim3": "Answer prose quality was not separately scored; this is why original text and page proof accompany every answer.",
+          "results.lim4": "Evaluated on two manuals (Siemens SINAMICS G120C 09/2017 and Haas Mill NGC P, 2021-12); a second edition of the same machine was tested with synthetic data only.",
           "setup.eyebrow": "Setup & runtime",
           "setup.title": "Runs on one workstation with the network turned off.",
           "setup.lead": "Once local models are pulled, Wi-Fi can be switched off for live demos. The only connection is local Ollama.",
