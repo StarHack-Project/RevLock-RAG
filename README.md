@@ -108,7 +108,7 @@ python src/serve.py
 streamlit run ui/app.py
 ```
 
-Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Kod tarafında bunun testi var (`tests/test_offline.py`: kaynakta 127.0.0.1 dışı adres yok, arayüz telemetrisi kapalı); çalışma anında `GET /health` içindeki `network_isolated` ağın gerçekten kapalı olduğunu gösterir. Sunum öncesi akış için: [docs/DEMO.md](docs/DEMO.md). Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
+Ağı kapatıp (Wi-Fi kapalı) demo yapılabilir: tek ağ bağlantısı yerel Ollama'dır (127.0.0.1). Kod tarafında bunun testi var (`tests/test_offline.py`: kaynakta 127.0.0.1 dışı adres yok, arayüz telemetrisi kapalı); çalışma anında `GET /health` içindeki `network_isolated` ağın gerçekten kapalı olduğunu gösterir. Ağa açmak için önce `python src/auth/make_cert.py` ile TLS sertifikası üretilmelidir.
 
 Tüm çeviriyi tek model yapar: TranslateGemma, satır başına tek çağrı. Boyutu `TR_MODEL` ile değişir (ör. `translategemma:12b`); kıyaslamak için: `python src/eval/compare_tr.py translategemma:4b translategemma:12b`.
 

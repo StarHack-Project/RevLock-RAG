@@ -17,3 +17,5 @@ logs/auto_check.txt
 logs/probe_results.md
 logs/probe_audit.jsonl
 data/cache/
+docs/DEMO.md
+docs/RAPOR.md
